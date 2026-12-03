@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logistic regression: move w and b</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Same lab bench as the gradient descent simulators: controls, the three charts, then the ten-city table. */
+:root {
+  --bg: #F1F4F6; --surface: #FFFFFF; --ink: #14202B; --muted: #5A6774; --line: #D3DAE0;
+  --accent: #D9480F; --accent-soft: #FFE6D5; --curve: #0C5468; --good: #1B7A4B; --good-soft: #DDF2E6; --bad: #B42318; --bad-soft: #FDE4E1;
+  --font-body: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", "Consolas", "Courier New", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E141A; --surface: #161F28; --ink: #E4EAEF; --muted: #93A1AE; --line: #2B3743;
+    --accent: #FF7D45; --accent-soft: #3A2418; --curve: #63D2E0; --good: #5FD39A; --good-soft: #15301F; --bad: #FF8A7A; --bad-soft: #3A1B18;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.45; }
+.wrap { max-width: 1360px; margin: 0 auto; padding: 20px 20px 40px; display: flex; flex-direction: column; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
+h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+.formula { font-family: var(--font-mono); font-size: 15px; color: var(--muted); display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.formula b { color: var(--ink); font-weight: 600; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.card h2 { font-size: 15px; font-weight: 600; margin-bottom: 8px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card h2 span { font-weight: 400; color: var(--muted); }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 28px; }
+.slider { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
+.slider label { font: 600 18px var(--font-mono); }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+input[type="number"] { font: 15px var(--font-mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 90px; }
+.presets { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.presets .lbl { font-size: 14px; color: var(--muted); margin-right: 4px; }
+button { font: 600 14px var(--font-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.spacer { flex: 1; }
+.status { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 14px; color: var(--muted); }
+.stat b { display: block; font: 600 20px var(--font-mono); color: var(--ink); }
+.stat.hot { border-color: var(--accent); background: var(--accent-soft); }
+.plots { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+@media (max-width: 1100px) { .plots { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 760px) { .plots, .controls, .status { grid-template-columns: 1fr; } }
+svg { display: block; width: 100%; height: auto; font-family: var(--font-body); }
+svg .axis { stroke: var(--line); stroke-width: 1.5; fill: none; }
+svg .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; fill: none; }
+svg .tick { fill: var(--muted); font-size: 12px; }
+svg .ttl { fill: var(--muted); font-size: 13px; }
+svg .prof { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 5; fill: none; }
+svg .cut { stroke: var(--ink); stroke-width: 2.5; stroke-dasharray: 8 6; fill: none; }
+svg .cutlbl { fill: var(--ink); font-size: 13px; font-weight: 600; }
+svg .curve { stroke: var(--accent); stroke-width: 3; fill: none; }
+svg .jcurve { stroke: var(--curve); stroke-width: 3; fill: none; }
+svg .yes { fill: var(--accent); }
+svg .no { fill: var(--surface); stroke: var(--ink); stroke-width: 2; }
+svg .wrong { fill: none; stroke: var(--bad); stroke-width: 2.5; }
+svg .err { stroke: var(--bad); stroke-width: 2; stroke-dasharray: 2 3; }
+svg .num { fill: var(--ink); font-size: 12px; }
+svg .numb { fill: var(--ink); font-size: 12px; font-weight: 600; }
+svg .side { fill: var(--muted); font-size: 12px; }
+svg .now { fill: var(--curve); stroke: var(--surface); stroke-width: 2; }
+svg .nowlbl { fill: var(--curve); font-size: 13px; font-weight: 600; }
+svg.click { cursor: crosshair; }
+svg .cutlbl, svg .nowlbl, svg .numb, svg .num { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.caption { font-size: 14px; color: var(--muted); margin-top: 6px; }
+.caption b { color: var(--ink); font-family: var(--font-mono); font-weight: 600; }
+.tabs { display: flex; gap: 6px; }
+.tabs button { padding: 3px 10px; font-weight: 500; font-size: 13px; }
+.lower { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; align-items: start; }
+@media (max-width: 960px) { .lower { grid-template-columns: 1fr; } }
+.tablebox { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-family: var(--font-mono); font-size: 15px; font-variant-numeric: tabular-nums; }
+th { text-align: right; font: 600 13px var(--font-body); color: var(--muted); padding: 5px 8px; border-bottom: 2px solid var(--line); white-space: nowrap; vertical-align: bottom; }
+th small { display: block; font: 400 12px var(--font-mono); }
+td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+td.rule { text-align: left; color: var(--muted); font-size: 13px; }
+tr.wrongrow td { background: var(--bad-soft); }
+tr.wrongrow td.pred { color: var(--bad); font-weight: 600; }
+tfoot td { border-bottom: none; font-weight: 600; padding-top: 8px; }
+td input { width: 76px; padding: 3px 6px; font-size: 14px; text-align: right; }
+td input.ok { border-color: var(--good); background: var(--good-soft); }
+td input.bad { border-color: var(--bad); background: var(--bad-soft); }
+.tbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.score { font-size: 14px; color: var(--muted); }
+#notes { display: flex; flex-direction: column; gap: 10px; font-size: 15px; }
+#notes p { max-width: 62ch; }
+#notes code, .mono { font-family: var(--font-mono); font-size: 14px; }
+.work { font-family: var(--font-mono); font-size: 15px; line-height: 1.7; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+.work small { font-family: var(--font-body); font-size: 13px; color: var(--muted); display: block; }
+.foot { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Logistic regression: move w and b, watch the cut and the cost</h1>
+    <div class="formula">
+      <span><b>z = wx + b</b>, &nbsp; <b>f = g(z) = 1 / (1 + e<sup>&minus;z</sup>)</b>, &nbsp; predict yes when f &ge; 0.5</span>
+      <span>cut: f = 0.5 when z = 0, so wx + b = 0, so <b>x = &minus;b / w</b></span>
+      <span>loss L = &minus;log f if y = 1, &nbsp; L = &minus;log(1 &minus; f) if y = 0, &nbsp; <b>J = average of the ten losses</b></span>
+      <span>log is the natural log (ln on a calculator, np.log in Python)</span>
+    </div>
+  </header>
+
+  <section class="card controls" aria-label="Controls">
+    <div class="slider">
+      <label for="wRange">w</label>
+      <input type="range" id="wRange" min="-1" max="3" step="0.05" value="1">
+      <input type="number" id="wNum" step="0.05" value="1" aria-label="w value">
+    </div>
+    <div class="slider">
+      <label for="bRange">b</label>
+      <input type="range" id="bRange" min="-10" max="2" step="0.1" value="-4.5">
+      <input type="number" id="bNum" step="0.1" value="-4.5" aria-label="b value">
+    </div>
+    <div class="presets">
+      <span class="lbl">Jump to:</span>
+      <button type="button" data-w="1" data-b="-4.5">Slide 24: w = 1, b = &minus;4.5</button>
+      <button type="button" data-w="2" data-b="-4.5">Slide 25: w = 2, b = &minus;4.5</button>
+      <button type="button" data-w="1" data-b="0">b = 0</button>
+      <button type="button" data-w="1" data-b="5">b = 5</button>
+      <button type="button" data-w="1" data-b="-5">b = &minus;5</button>
+      <button type="button" data-w="0" data-b="-4.5">w = 0</button>
+      <button type="button" data-w="1.03" data-b="-4.5">Lowest J with b = &minus;4.5</button>
+      <button type="button" data-w="1.3" data-b="-5.8">Lowest J over w and b</button>
+    </div>
+    <div class="status">
+      <div class="stat"><span>Cut</span><b id="statCut"></b></div>
+      <div class="stat"><span>Cities on the wrong side</span><b id="statWrong"></b></div>
+      <div class="stat hot"><span>Cost J(w, b)</span><b id="statJ"></b></div>
+    </div>
+  </section>
+
+  <section class="plots">
+    <div class="card">
+      <h2>1. The raw data <span>profit against population x</span></h2>
+      <svg id="rawPlot" viewBox="0 0 420 300" role="img" aria-label="Ten cities, profit against population, with the profit 5 line and the cut line"></svg>
+      <p class="caption">Filled: profit at least 5, so <b>y = 1</b>. Hollow: <b>y = 0</b>. The model never sees the profit, only x and y. A red ring marks a city on the wrong side of the cut.</p>
+    </div>
+    <div class="card">
+      <h2>2. What the model sees <span>label y and f = g(wx + b)</span></h2>
+      <svg id="labPlot" viewBox="0 0 420 300" role="img" aria-label="The ten labels at 0 and 1, the S-curve f and the cut line"></svg>
+      <p class="caption">The dotted red line from each city to the curve is its prediction error f &minus; y. The cut is where the curve crosses 0.5.</p>
+    </div>
+    <div class="card">
+      <h2>3. The cost <span class="tabs"><button type="button" id="tabW" title="J against w, b fixed" aria-pressed="true">J(w)</button><button type="button" id="tabB" title="J against b, w fixed" aria-pressed="false">J(b)</button><button type="button" id="tabWB" aria-pressed="false">Map of J(w, b)</button><button type="button" id="tab3D" aria-pressed="false">3D</button></span></h2>
+      <canvas id="cost3d" width="840" height="720" hidden role="img" aria-label="Rotatable 3D surface of the cost J over w and b. Drag to rotate." style="width:100%;height:auto;display:block;cursor:grab;touch-action:none"></canvas>
+      <svg id="costPlot" class="click" viewBox="0 0 420 300" role="img" aria-label="Cost J against w, with the current w marked"></svg>
+      <p class="caption" id="costCap"></p>
+    </div>
+  </section>
+
+  <section class="lower">
+    <div class="card">
+      <h2>The ten cities <span>what students calculate</span></h2>
+      <div class="tbar">
+        <button type="button" id="showBtn" class="primary">Show answers</button>
+        <button type="button" id="clearBtn">Clear my answers</button>
+        <span class="score" id="score"></span>
+      </div>
+      <div class="tablebox">
+        <table>
+          <thead>
+            <tr>
+              <th>City x</th><th>Profit</th><th>y</th>
+              <th>z<small>wx + b</small></th>
+              <th>f<small>1/(1+e<sup>&minus;z</sup>)</small></th>
+              <th>Predict<small>f &ge; 0.5</small></th>
+              <th style="text-align:left">Loss rule</th>
+              <th>L</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+          <tfoot>
+            <tr><td colspan="7" style="text-align:right">Sum of the losses</td><td id="sumCell"></td></tr>
+            <tr><td colspan="7" style="text-align:right">J = sum / 10</td><td id="jCell"></td></tr>
+          </tfoot>
+        </table>
+      </div>
+      <p class="caption">Type an answer into any box. It turns green when it matches to 2 decimal places (losses within 0.01). Changing w or b changes the answers, and the boxes re-check themselves.</p>
+    </div>
+    <div class="card">
+      <h2>Reading this setting</h2>
+      <div id="notes"></div>
+    </div>
+  </section>
+
+  <p class="foot">Ten made-up cities from the linear regression exercises: x = 1 to 10, profit 1, 3, 2, 5, 4, 7, 6, 9, 8, 11 (in $10,000s). The label y is 1 when the profit is at least 5. Same data as slides 10 to 28 of the Chapter 4 logistic regression deck.</p>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var X = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  var P = [1, 3, 2, 5, 4, 7, 6, 9, 8, 11];
+  var Y = P.map(function (p) { return p >= 5 ? 1 : 0; });
+  var M = 10;
+  var state = { w: 1, b: -4.5, show: false, costTab: "w" };
+  var typed = {}; // key "z3" -> string
+
+  var NS = "http://www.w3.org/2000/svg";
+  function $(id) { return document.getElementById(id); }
+  function g(z) { return 1 / (1 + Math.exp(-z)); }
+  function softplus(t) { return t > 30 ? t : Math.log1p(Math.exp(t)); }
+  function loss(z, y) { return y === 1 ? softplus(-z) : softplus(z); } // -log f or -log(1-f), stable
+  function J(w, b) { var s = 0; for (var i = 0; i < M; i++) s += loss(w * X[i] + b, Y[i]); return s / M; }
+  function fmt(v, d) {
+    if (d === undefined) d = 3;
+    var s = Math.abs(v) < 0.5 * Math.pow(10, -d) ? (0).toFixed(d) : v.toFixed(d);
+    return s.replace("-", "−");
+  }
+  function num(v) { return (Math.round(v * 1000) / 1000).toString().replace("-", "−"); }
+  function parse(s) {
+    if (s === undefined || s === null) return NaN;
+    s = String(s).trim().replace(/−/g, "-").replace(",", ".");
+    if (s === "") return NaN;
+    return Number(s);
+  }
+
+  // ---------- SVG helpers ----------
+  function el(tag, attrs, text) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function frame(svg, x0, x1, y0, y1) {
+    var L = 46, R = 408, T = 34, B = 262;
+    var o = {
+      sx: function (x) { return L + (x - x0) / (x1 - x0) * (R - L); },
+      sy: function (y) { return B - (y - y0) / (y1 - y0) * (B - T); },
+      ix: function (px) { return x0 + (px - L) / (R - L) * (x1 - x0); },
+      L: L, R: R, T: T, B: B, x0: x0, x1: x1, y0: y0, y1: y1
+    };
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var clip = el("clipPath", { id: svg.id + "Clip" });
+    clip.appendChild(el("rect", { x: L, y: T, width: R - L, height: B - T }));
+    var defs = el("defs", {}); defs.appendChild(clip); svg.appendChild(defs);
+    svg.appendChild(el("path", { class: "axis", d: "M" + L + " " + T + " L" + L + " " + B + " L" + R + " " + B }));
+    o.clipId = svg.id + "Clip";
+    return o;
+  }
+  function path(pts, cls, o, clip) {
+    var d = pts.map(function (p, i) { return (i ? "L" : "M") + o.sx(p[0]).toFixed(1) + " " + o.sy(p[1]).toFixed(1); }).join(" ");
+    var a = { class: cls, d: d };
+    if (clip) a["clip-path"] = "url(#" + o.clipId + ")";
+    return el("path", a);
+  }
+  function xticks(svg, o, vals, label) {
+    vals.forEach(function (v) { svg.appendChild(el("text", { class: "tick", x: o.sx(v), y: o.B + 17, "text-anchor": "middle" }, num(v))); });
+    if (label) svg.appendChild(el("text", { class: "ttl", x: o.R, y: o.B + 34, "text-anchor": "end" }, label));
+  }
+  function yticks(svg, o, vals, label) {
+    vals.forEach(function (v) { svg.appendChild(el("text", { class: "tick", x: o.L - 8, y: o.sy(v) + 4, "text-anchor": "end" }, num(v))); });
+    if (label) svg.appendChild(el("text", { class: "ttl", x: o.L + 6, y: o.T + 4 }, label));
+  }
+  function cutX() { return state.w === 0 ? null : -state.b / state.w; }
+  function predicted(i) { return g(state.w * X[i] + state.b) >= 0.5 ? 1 : 0; }
+
+  // ---------- chart 1: raw data ----------
+  function drawRaw() {
+    var svg = $("rawPlot"), o = frame(svg, 0, 11, 0, 12.5);
+    svg.appendChild(path([[0, 5], [11, 5]], "prof", o));
+    svg.appendChild(el("text", { class: "side", x: o.R - 2, y: o.sy(5) - 6, "text-anchor": "end", style: "fill: var(--accent)" }, "profit 5"));
+    drawCut(svg, o, 12.5, true);
+    for (var i = 0; i < M; i++) {
+      var cx = o.sx(X[i]), cy = o.sy(P[i]);
+      if (predicted(i) !== Y[i]) svg.appendChild(el("circle", { class: "wrong", cx: cx, cy: cy, r: 11 }));
+      svg.appendChild(el("circle", { class: Y[i] ? "yes" : "no", cx: cx, cy: cy, r: 6 }));
+      svg.appendChild(el("text", { class: "num", x: cx + 9, y: cy - 8 }, String(X[i])));
+    }
+    xticks(svg, o, [0, 2, 4, 6, 8, 10], "population x");
+    yticks(svg, o, [0, 5, 10], "profit");
+  }
+  function drawCut(svg, o, ytop, label) {
+    var c = cutX();
+    if (c === null || c < o.x0 || c > o.x1) return;
+    svg.appendChild(path([[c, o.y0], [c, ytop]], "cut", o));
+    if (label) {
+      var right = o.sx(c) < o.R - 110;
+      svg.appendChild(el("text", { class: "cutlbl", x: o.sx(c) + (right ? 7 : -7), y: o.T + 12, "text-anchor": right ? "start" : "end" }, "cut x = " + num(c)));
+    }
+  }
+
+  // ---------- chart 2: labels and the S-curve ----------
+  function drawLab() {
+    var svg = $("labPlot"), o = frame(svg, 0, 11, -0.12, 1.12);
+    svg.appendChild(path([[0, 0.5], [11, 0.5]], "grid", o));
+    var pts = [];
+    for (var k = 0; k <= 220; k++) { var x = 11 * k / 220; pts.push([x, g(state.w * x + state.b)]); }
+    for (var i = 0; i < M; i++) {
+      var f = g(state.w * X[i] + state.b);
+      if (Math.abs(f - Y[i]) > 0.02) svg.appendChild(path([[X[i], Y[i]], [X[i], f]], "err", o));
+    }
+    svg.appendChild(path(pts, "curve", o, true));
+    drawCut(svg, o, 1.12, false);
+    for (i = 0; i < M; i++) {
+      var cx = o.sx(X[i]), cy = o.sy(Y[i]);
+      if (predicted(i) !== Y[i]) svg.appendChild(el("circle", { class: "wrong", cx: cx, cy: cy, r: 11 }));
+      svg.appendChild(el("circle", { class: Y[i] ? "yes" : "no", cx: cx, cy: cy, r: 6 }));
+      svg.appendChild(el("text", { class: "numb", x: cx, y: Y[i] ? cy - 14 : cy + 22, "text-anchor": "middle" }, String(X[i])));
+    }
+    var c = cutX();
+    if (c !== null && c >= 0 && c <= 11) {
+      // the curve sits above 0.5 on the yes side, so put the label below the 0.5 line on that side (above it when w < 0)
+      var right = o.sx(c) < o.R - 130;
+      var below = (state.w > 0) === right;
+      svg.appendChild(el("text", { class: "cutlbl", x: o.sx(c) + (right ? 8 : -8), y: o.sy(0.5) + (below ? 20 : -10), "text-anchor": right ? "start" : "end" }, "f = 0.5 at x = " + num(c)));
+    }
+    xticks(svg, o, [0, 2, 4, 6, 8, 10], "population x");
+    yticks(svg, o, [0, 0.5, 1], "label y and f");
+  }
+
+  // ---------- chart 3: the cost ----------
+  // ---------- chart 3, third view: J over w and b together ----------
+  var MAP = { w0: -1, w1: 3, b0: -10, b1: 2, n: 121, grid: null, img: null, imgTheme: "", lines: null,
+              levels: [0.3, 0.4, 0.6, 1, 2, 4, 6, 8, 10] };
+  function mapGrid() {
+    if (MAP.grid) return MAP.grid;
+    var n = MAP.n, g2 = [];
+    for (var j = 0; j < n; j++) { var row = []; for (var i = 0; i < n; i++) {
+      row.push(J(MAP.w0 + (MAP.w1 - MAP.w0) * i / (n - 1), MAP.b0 + (MAP.b1 - MAP.b0) * j / (n - 1))); } g2.push(row); }
+    MAP.grid = g2;
+    return g2;
+  }
+  function hexRgb(c) {
+    c = c.trim();
+    if (c[0] === "#") { var h = c.slice(1); if (h.length === 3) h = h.replace(/./g, "$&$&"); return [0, 2, 4].map(function (k) { return parseInt(h.substr(k, 2), 16); }); }
+    var m = c.match(/\d+(\.\d+)?/g); return m ? m.slice(0, 3).map(Number) : [128, 128, 128];
+  }
+  function mapImage() {
+    var cs = getComputedStyle(document.documentElement);
+    var lo = hexRgb(cs.getPropertyValue("--curve")), hi = hexRgb(cs.getPropertyValue("--surface"));
+    var key = lo.join() + "|" + hi.join();
+    if (MAP.img && MAP.imgTheme === key) return MAP.img;
+    var g2 = mapGrid(), n = MAP.n, cv = document.createElement("canvas");
+    cv.width = n; cv.height = n;
+    var ctx = cv.getContext("2d"), im = ctx.createImageData(n, n);
+    for (var j = 0; j < n; j++) for (var i = 0; i < n; i++) {
+      var t = Math.min(1, Math.sqrt(g2[j][i] / 10.4)); // darker = lower J; square root spreads out the low end
+      var p = ((n - 1 - j) * n + i) * 4; // canvas rows run top to bottom, b runs bottom to top
+      for (var c = 0; c < 3; c++) im.data[p + c] = Math.round(lo[c] + (hi[c] - lo[c]) * (0.15 + 0.85 * t));
+      im.data[p + 3] = 255;
+    }
+    ctx.putImageData(im, 0, 0);
+    MAP.img = cv.toDataURL(); MAP.imgTheme = key;
+    return MAP.img;
+  }
+  function mapLines() {
+    // marching squares: one polyline segment set per contour level, in (w, b) units
+    if (MAP.lines) return MAP.lines;
+    var g2 = mapGrid(), n = MAP.n, dw = (MAP.w1 - MAP.w0) / (n - 1), db = (MAP.b1 - MAP.b0) / (n - 1), out = [];
+    MAP.levels.forEach(function (L) {
+      var segs = [];
+      for (var j = 0; j < n - 1; j++) for (var i = 0; i < n - 1; i++) {
+        var c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], v = c.map(function (q) { return g2[q[1]][q[0]]; }), pts = [];
+        for (var e = 0; e < 4; e++) {
+          var a1 = v[e], a2 = v[(e + 1) % 4];
+          if ((a1 < L) !== (a2 < L)) {
+            var t = (L - a1) / (a2 - a1), p1 = c[e], p2 = c[(e + 1) % 4];
+            pts.push([MAP.w0 + (p1[0] + (p2[0] - p1[0]) * t) * dw, MAP.b0 + (p1[1] + (p2[1] - p1[1]) * t) * db]);
+          }
+        }
+        if (pts.length === 2) segs.push(pts);
+        else if (pts.length === 4) { segs.push([pts[0], pts[1]]); segs.push([pts[2], pts[3]]); }
+      }
+      out.push({ level: L, segs: segs });
+    });
+    MAP.lines = out;
+    return out;
+  }
+  var BEST = (function () {
+    // overall lowest J over w and b (Newton-free: a coarse grid, then a fine grid around the best cell)
+    var bw = 1, bb = -4.5, bj = J(bw, bb), span = [2, 6];
+    for (var round = 0; round < 6; round++) {
+      var cw = bw, cb = bb;
+      for (var i = -20; i <= 20; i++) for (var k = -20; k <= 20; k++) {
+        var w = cw + span[0] * i / 20, b = cb + span[1] * k / 20, v = J(w, b);
+        if (v < bj) { bj = v; bw = w; bb = b; }
+      }
+      span = [span[0] / 5, span[1] / 5];
+    }
+    return { w: bw, b: bb, J: bj };
+  })();
+  function drawMap() {
+    var svg = $("costPlot"), padw = 0.12, padb = 0.36;
+    var o = frame(svg, MAP.w0 - padw, MAP.w1 + padw, MAP.b0 - padb, MAP.b1 + padb);
+    svg.appendChild(el("image", { href: mapImage(), x: o.sx(MAP.w0), y: o.sy(MAP.b1), width: o.sx(MAP.w1) - o.sx(MAP.w0),
+      height: o.sy(MAP.b0) - o.sy(MAP.b1), preserveAspectRatio: "none", style: "image-rendering: auto" }));
+    mapLines().forEach(function (ln) {
+      var d = ln.segs.map(function (sg) { return "M" + o.sx(sg[0][0]).toFixed(1) + " " + o.sy(sg[0][1]).toFixed(1) + " L" + o.sx(sg[1][0]).toFixed(1) + " " + o.sy(sg[1][1]).toFixed(1); }).join(" ");
+      svg.appendChild(el("path", { d: d, style: "stroke: var(--ink); stroke-opacity: 0.35; stroke-width: 1; fill: none" }));
+    });
+    // dashed guides: the J(w) tab is the slice along the current b, the J(b) tab the slice along the current w
+    svg.appendChild(path([[MAP.w0, state.b], [MAP.w1, state.b]], "grid", o, true));
+    svg.appendChild(path([[state.w, MAP.b0], [state.w, MAP.b1]], "grid", o, true));
+    // lowest point
+    var mx = o.sx(BEST.w), my = o.sy(BEST.b);
+    svg.appendChild(el("path", { d: "M" + (mx - 7) + " " + (my - 7) + " L" + (mx + 7) + " " + (my + 7) + " M" + (mx - 7) + " " + (my + 7) + " L" + (mx + 7) + " " + (my - 7),
+      style: "stroke: var(--surface); stroke-width: 6" }));
+    svg.appendChild(el("path", { d: "M" + (mx - 7) + " " + (my - 7) + " L" + (mx + 7) + " " + (my + 7) + " M" + (mx - 7) + " " + (my + 7) + " L" + (mx + 7) + " " + (my - 7),
+      style: "stroke: var(--ink); stroke-width: 2.5" }));
+    // current point
+    var cur = J(state.w, state.b);
+    if (state.w >= MAP.w0 && state.w <= MAP.w1 && state.b >= MAP.b0 && state.b <= MAP.b1) {
+      var px = o.sx(state.w), py = o.sy(state.b), right = px < o.R - 110, up = py > o.T + 30;
+      svg.appendChild(el("circle", { class: "now", cx: px, cy: py, r: 7, style: "fill: var(--accent)" }));
+      svg.appendChild(el("text", { class: "nowlbl", x: px + (right ? 11 : -11), y: py + (up ? -10 : 20), "text-anchor": right ? "start" : "end", style: "fill: var(--accent)" }, "J = " + fmt(cur)));
+    }
+    xticks(svg, o, [-1, 0, 1, 2, 3], "w");
+    yticks(svg, o, [-10, -8, -6, -4, -2, 0, 2]);
+    svg.appendChild(el("text", { class: "ttl", x: o.L - 8, y: 13, "text-anchor": "end" }, "b"));
+    svg.setAttribute("aria-label", "Contour map of the cost J over w and b, with the current w and b and the lowest point marked");
+    $("costCap").innerHTML = "Stronger color means lower J. Lines at J = " + MAP.levels.join(", ") + ". The cross is the lowest J over both: <b>w = " + num(Math.round(BEST.w * 100) / 100) +
+      "</b>, <b>b = " + num(Math.round(BEST.b * 100) / 100) + "</b>, <b>J = " + fmt(BEST.J) + "</b>. The dashed lines are the slices the other two tabs show. Click the map to set w and b together.";
+    svg.onclick = function (ev) {
+      var r = svg.getBoundingClientRect();
+      var w = o.ix((ev.clientX - r.left) / r.width * 420);
+      var b = o.y0 + (o.B - (ev.clientY - r.top) / r.height * 300) / (o.B - o.T) * (o.y1 - o.y0);
+      if (w < MAP.w0 || w > MAP.w1 || b < MAP.b0 || b > MAP.b1) return;
+      setWB(Math.round(w * 20) / 20, Math.round(b * 10) / 10);
+    };
+  }
+
+  // ---------- chart 3, fourth view: rotatable 3D surface ----------
+  var V3 = { yaw: -0.65, pitch: 0.5, n: 41, Jtop: 11 };
+  function draw3d() {
+    var cv = $("cost3d"), ctx = cv.getContext("2d"), Wd = cv.width, Ht = cv.height;
+    var cs = getComputedStyle(document.documentElement);
+    var col = function (v) { return cs.getPropertyValue(v).trim(); };
+    var lo = hexRgb(col("--curve")), hi = hexRgb(col("--surface"));
+    ctx.clearRect(0, 0, Wd, Ht);
+    var cy = Math.cos(V3.yaw), sy = Math.sin(V3.yaw), cp = Math.cos(V3.pitch), sp = Math.sin(V3.pitch);
+    // fixed zoom that fits the box at every angle: the farthest box corner is 1.56 units from the centre
+    var S = Math.min(Wd, Ht) / 2 / 1.56 * 0.86, ox = Wd / 2, oy = Ht / 2 + 10;
+    // world: u from w, v from b, h from J; all scaled to about -1..1 so the box keeps its shape when rotated
+    function U(w) { return (w - 1) / 2; }
+    function Vb(b) { return (b + 4) / 6; }
+    function Hj(j) { return Math.min(j, V3.Jtop) / V3.Jtop * 1.3 - 0.65; }
+    function P(u, v, h) {
+      var x1 = u * cy - v * sy, y1 = u * sy + v * cy;
+      return { x: ox + x1 * S, y: oy - (h * cp + y1 * sp) * S, d: y1 * cp - h * sp };
+    }
+    function line(a, b, color, wdt, dash) {
+      ctx.beginPath(); ctx.setLineDash(dash || []); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = color; ctx.lineWidth = wdt; ctx.stroke(); ctx.setLineDash([]);
+    }
+    function text(p, t, color, align, dx, dy, bold) {
+      ctx.font = (bold ? "600 " : "") + "24px IBM Plex Sans, Arial, sans-serif"; ctx.fillStyle = color;
+      ctx.textAlign = align || "center"; ctx.fillText(t, p.x + (dx || 0), p.y + (dy || 0));
+    }
+    var w0 = -1, w1 = 3, b0 = -10, b1 = 2, n = V3.n;
+    // floor and the back walls of the box
+    var floor = [P(U(w0), Vb(b0), -0.65), P(U(w1), Vb(b0), -0.65), P(U(w1), Vb(b1), -0.65), P(U(w0), Vb(b1), -0.65)];
+    ctx.beginPath(); floor.forEach(function (p, i) { if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); }); ctx.closePath();
+    ctx.fillStyle = col("--bg"); ctx.fill(); ctx.strokeStyle = col("--line"); ctx.lineWidth = 2; ctx.stroke();
+    // the J axis goes up from the floor corner farthest from the viewer, so the surface never hides it
+    var corners = [[w0, b0], [w1, b0], [w1, b1], [w0, b1]];
+    var far = corners.reduce(function (m, c) { var d = P(U(c[0]), Vb(c[1]), 0).d; return d > m.d ? { c: c, d: d } : m; }, { c: null, d: -9 }).c;
+    [0, 2, 4, 6, 8, 10].forEach(function (t) {
+      var a = P(U(far[0]), Vb(far[1]), Hj(t));
+      var e1 = P(U(far[0] === w0 ? w1 : w0), Vb(far[1]), Hj(t)), e2 = P(U(far[0]), Vb(far[1] === b0 ? b1 : b0), Hj(t));
+      line(a, e1, col("--line"), 1, [4, 6]); line(a, e2, col("--line"), 1, [4, 6]);
+      text(a, String(t), col("--muted"), "right", -10, 8);
+    });
+    line(P(U(far[0]), Vb(far[1]), -0.65), P(U(far[0]), Vb(far[1]), Hj(11)), col("--muted"), 2);
+    text(P(U(far[0]), Vb(far[1]), Hj(11)), "J", col("--ink"), "center", 0, -12, true);
+    // surface quads, drawn far to near
+    var quads = [];
+    for (var j = 0; j < n - 1; j++) for (var i = 0; i < n - 1; i++) {
+      var pts = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(function (q) {
+        var w = w0 + (w1 - w0) * q[0] / (n - 1), b = b0 + (b1 - b0) * q[1] / (n - 1), jv = J(w, b);
+        return { p: P(U(w), Vb(b), Hj(jv)), j: jv };
+      });
+      var jm = (pts[0].j + pts[1].j + pts[2].j + pts[3].j) / 4;
+      quads.push({ pts: pts, j: jm, d: (pts[0].p.d + pts[1].p.d + pts[2].p.d + pts[3].p.d) / 4 });
+    }
+    quads.sort(function (a, b) { return b.d - a.d; });
+    quads.forEach(function (q) {
+      var t = Math.min(1, Math.sqrt(q.j / 10.4)), c = [0, 1, 2].map(function (k) { return Math.round(lo[k] + (hi[k] - lo[k]) * (0.15 + 0.85 * t)); });
+      ctx.beginPath(); q.pts.forEach(function (o, k) { if (k) ctx.lineTo(o.p.x, o.p.y); else ctx.moveTo(o.p.x, o.p.y); }); ctx.closePath();
+      ctx.fillStyle = "rgb(" + c.join(",") + ")"; ctx.fill();
+      ctx.strokeStyle = col("--ink"); ctx.globalAlpha = 0.18; ctx.lineWidth = 1; ctx.stroke(); ctx.globalAlpha = 1;
+    });
+    // floor labels at the ends of the w and b edges nearest the viewer
+    var near = corners.reduce(function (m, c) { var d = P(U(c[0]), Vb(c[1]), -0.65).d; return d < m.d ? { c: c, d: d } : m; }, { c: null, d: 9 }).c;
+    var wEdgeB = near[1], bEdgeW = near[0];
+    [-1, 0, 1, 2, 3].forEach(function (w) { text(P(U(w), Vb(wEdgeB), -0.65), num(w), col("--muted"), "center", 0, wEdgeB === b0 ? 30 : -14); });
+    [-8, -4, 0].forEach(function (b) { text(P(U(bEdgeW), Vb(b), -0.65), num(b), col("--muted"), "center", 0, 30); });
+    text(P(U(1), Vb(wEdgeB), -0.65), "w", col("--ink"), "center", 0, wEdgeB === b0 ? 60 : -40, true);
+    text(P(U(bEdgeW), Vb(-6), -0.65), "b", col("--ink"), "center", 0, 62, true);
+    // lowest point and current point, drawn on top so rotation never hides them
+    var bp = P(U(BEST.w), Vb(BEST.b), Hj(BEST.J));
+    ctx.lineWidth = 5; ctx.strokeStyle = col("--surface");
+    ctx.beginPath(); ctx.moveTo(bp.x - 11, bp.y - 11); ctx.lineTo(bp.x + 11, bp.y + 11); ctx.moveTo(bp.x - 11, bp.y + 11); ctx.lineTo(bp.x + 11, bp.y - 11); ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = col("--ink"); ctx.stroke();
+    var cur = J(state.w, state.b);
+    if (state.w >= w0 && state.w <= w1 && state.b >= b0 && state.b <= b1) {
+      var base = P(U(state.w), Vb(state.b), -0.65), cp3 = P(U(state.w), Vb(state.b), Hj(cur));
+      line(base, cp3, col("--accent"), 2, [6, 5]);
+      ctx.beginPath(); ctx.arc(cp3.x, cp3.y, 11, 0, 2 * Math.PI); ctx.fillStyle = col("--accent"); ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = col("--surface"); ctx.stroke();
+      ctx.lineWidth = 6; ctx.strokeStyle = col("--surface"); ctx.font = "600 26px IBM Plex Sans, Arial, sans-serif"; ctx.textAlign = "left";
+      ctx.strokeText("J = " + fmt(cur), cp3.x + 18, cp3.y - 14); ctx.fillStyle = col("--accent"); ctx.fillText("J = " + fmt(cur), cp3.x + 18, cp3.y - 14);
+    }
+    $("costCap").innerHTML = "Drag to rotate. Height and color both show J (fixed scale, 0 to 11). The orange dot is the current w and b, the cross the lowest J: <b>w = " +
+      num(Math.round(BEST.w * 100) / 100) + "</b>, <b>b = " + num(Math.round(BEST.b * 100) / 100) + "</b>, <b>J = " + fmt(BEST.J) + "</b>. <button type=\"button\" id=\"reset3d\">Reset view</button>";
+    $("reset3d").onclick = function () { V3.yaw = -0.65; V3.pitch = 0.5; draw3d(); };
+  }
+  (function () {
+    var cv = $("cost3d"), drag = null;
+    cv.addEventListener("pointerdown", function (e) { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); cv.style.cursor = "grabbing"; });
+    cv.addEventListener("pointermove", function (e) {
+      if (!drag) return;
+      V3.yaw += (e.clientX - drag.x) * 0.01;
+      V3.pitch = Math.max(0.05, Math.min(1.5, V3.pitch + (e.clientY - drag.y) * 0.01));
+      drag = { x: e.clientX, y: e.clientY };
+      draw3d();
+    });
+    function end() { drag = null; cv.style.cursor = "grab"; }
+    cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+    cv.addEventListener("keydown", function (e) {
+      var k = { ArrowLeft: [-0.1, 0], ArrowRight: [0.1, 0], ArrowUp: [0, -0.1], ArrowDown: [0, 0.1] }[e.key];
+      if (!k) return; e.preventDefault(); V3.yaw += k[0]; V3.pitch = Math.max(0.05, Math.min(1.5, V3.pitch + k[1])); draw3d();
+    });
+    cv.tabIndex = 0;
+  })();
+
+  function drawCost() {
+    var is3d = state.costTab === "3d";
+    $("cost3d").hidden = !is3d; $("costPlot").style.display = is3d ? "none" : "";
+    if (is3d) { draw3d(); return; }
+    if (state.costTab === "wb") { drawMap(); return; }
+    var svg = $("costPlot");
+    var byW = state.costTab === "w";
+    // fixed axes: they never change while w or b moves. x matches the slider range, y runs from 0 to 3.
+    var a = byW ? -1 : -10, z = byW ? 3 : 2;
+    var pts = [], k, v;
+    for (k = 0; k <= 400; k++) {
+      v = a + (z - a) * k / 400;
+      pts.push([v, byW ? J(v, state.b) : J(state.w, v)]);
+    }
+    var cur = J(state.w, state.b);
+    // one fixed scale for every slider setting: the largest J the sliders can reach is 10.4 (w = -1, b = -10)
+    var top = 11, step = 1;
+    var pad = (z - a) * 0.03; // a little room so a dot at either end of the slider is not hidden by the axis
+    var o = frame(svg, a - pad, z + pad, 0, top);
+    var yt = []; for (v = 0; v <= top + 1e-9; v += step) yt.push(Math.round(v * 100) / 100);
+    yt.forEach(function (t) { if (t > 0) svg.insertBefore(path([[a, t], [z, t]], "grid", o), svg.lastChild); });
+    svg.appendChild(path(pts, "jcurve", o, true));
+    var best = pts.reduce(function (m, p) { return p[1] < m[1] ? p : m; }, pts[0]);
+    var pv = byW ? state.w : state.b;
+    if (pv >= a && pv <= z) {
+      var py = Math.min(cur, top);
+      svg.appendChild(path([[pv, 0], [pv, py]], "grid", o));
+      svg.appendChild(el("circle", { class: "now", cx: o.sx(pv), cy: o.sy(py), r: 7 }));
+      // put the label on the side where the curve goes up, below the point, so it never sits on the curve
+      var h = (z - a) / 300, slope = (byW ? J(pv + h, state.b) - J(pv - h, state.b) : J(state.w, pv + h) - J(state.w, pv - h));
+      // below the point and on the uphill side is always clear of the curve; near an edge, go to the other side, above the point
+      var uphillRight = slope >= 0;
+      var room = uphillRight ? o.sx(pv) < o.R - 90 : o.sx(pv) > o.L + 90;
+      var right = room ? uphillRight : !uphillRight;
+      var ly = room ? Math.min(o.sy(py) + 22, o.B - 6) : Math.max(o.sy(py) - 12, o.T + 12);
+      svg.appendChild(el("text", { class: "nowlbl", x: o.sx(pv) + (right ? 10 : -10), y: ly, "text-anchor": right ? "start" : "end" }, "J = " + fmt(cur)));
+    }
+    var ticks = byW ? [-1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5, 3] : [-10, -8, -6, -4, -2, 0, 2];
+    xticks(svg, o, ticks, byW ? "w (b fixed at " + num(state.b) + ")" : "b (w fixed at " + num(state.w) + ")");
+    yticks(svg, o, yt);
+    svg.appendChild(el("text", { class: "ttl", x: o.L - 8, y: 13, "text-anchor": "end" }, byW ? "J(w)" : "J(b)"));
+    svg.setAttribute("aria-label", "Cost J against " + (byW ? "w" : "b") + ", with the current value marked");
+    $("costCap").innerHTML = "Lowest point on this curve: <b>" + (byW ? "w" : "b") + " = " + num(best[0]) + "</b>, <b>J = " + fmt(best[1]) +
+      "</b>. Click the chart to set " + (byW ? "w" : "b") + ".";
+    svg.onclick = function (ev) {
+      var r = svg.getBoundingClientRect();
+      var px = (ev.clientX - r.left) / r.width * 420;
+      var val = o.ix(px);
+      if (val < a || val > z) return;
+      if (byW) setWB(Math.round(val * 20) / 20, state.b); else setWB(state.w, Math.round(val * 10) / 10);
+    };
+  }
+
+  // ---------- the table ----------
+  function rowVals(i) {
+    var z = state.w * X[i] + state.b, f = g(z);
+    return { z: z, f: f, L: loss(z, Y[i]) };
+  }
+  function check(key, v) {
+    var t = parse(typed[key]);
+    if (isNaN(t)) return "";
+    var kind = key[0];
+    var tol = kind === "L" || kind === "S" || kind === "J" ? Math.max(0.01, Math.abs(v) * 0.005) : 0.005;
+    if (kind === "S") tol = Math.max(0.03, Math.abs(v) * 0.005);
+    return Math.abs(t - v) <= tol + 1e-9 ? "ok" : "bad";
+  }
+  function cell(key, v) {
+    if (state.show) return fmt(v);
+    var val = typed[key] !== undefined ? typed[key] : "";
+    return '<input type="text" inputmode="decimal" data-key="' + key + '" value="' + val.replace(/"/g, "") + '" class="' + check(key, v) + '" aria-label="' + key + '">';
+  }
+  function buildTable() {
+    var rows = "", sum = 0;
+    for (var i = 0; i < M; i++) {
+      var r = rowVals(i); sum += r.L;
+      var pr = predicted(i);
+      rows += '<tr class="' + (pr !== Y[i] ? "wrongrow" : "") + '">' +
+        "<td>" + X[i] + "</td><td>" + P[i] + "</td><td>" + Y[i] + "</td>" +
+        "<td>" + cell("z" + i, r.z) + "</td>" +
+        "<td>" + cell("f" + i, r.f) + "</td>" +
+        '<td class="pred">' + (state.show ? pr + (pr !== Y[i] ? " ✗" : "") : "") + "</td>" +
+        '<td class="rule">' + (Y[i] ? "−log f" : "−log(1 − f)") + "</td>" +
+        "<td>" + cell("L" + i, r.L) + "</td></tr>";
+    }
+    $("tbody").innerHTML = rows;
+    $("sumCell").innerHTML = cell("S", sum);
+    $("jCell").innerHTML = cell("J", sum / M);
+    var inputs = document.querySelectorAll("td input");
+    for (var k = 0; k < inputs.length; k++) inputs[k].addEventListener("input", onType);
+    updateScore();
+  }
+  function trueVal(key) {
+    if (key === "S") return J(state.w, state.b) * M;
+    if (key === "J") return J(state.w, state.b);
+    var r = rowVals(Number(key.slice(1)));
+    return r[key[0]];
+  }
+  function onType(ev) {
+    var key = ev.target.getAttribute("data-key");
+    typed[key] = ev.target.value;
+    ev.target.className = check(key, trueVal(key));
+    updateScore();
+  }
+  function updateScore() {
+    var keys = Object.keys(typed).filter(function (k) { return !isNaN(parse(typed[k])); });
+    if (state.show || !keys.length) { $("score").textContent = state.show ? "Answers shown. Hide them to let students type their own." : ""; return; }
+    var ok = keys.filter(function (k) { return check(k, trueVal(k)) === "ok"; }).length;
+    $("score").textContent = ok + " of " + keys.length + " typed answers match.";
+  }
+
+  // ---------- notes ----------
+  function notes() {
+    var w = state.w, b = state.b, c = cutX(), out = [];
+    var wrong = [], total = 0, wrongLoss = 0;
+    for (var i = 0; i < M; i++) { var r = rowVals(i); total += r.L; if (predicted(i) !== Y[i]) { wrong.push(X[i]); wrongLoss += r.L; } }
+    if (w === 0) {
+      out.push("<p>With <code>w = 0</code>, z = b for every city, so every city gets the same f = g(" + num(b) + ") = " + fmt(g(b)) +
+        ". The curve is flat and there is no cut: the model ignores x.</p>");
+    } else {
+      out.push('<div class="work">0 = wx + b<br>x = −b / w = −(' + num(b) + ") / " + num(w) + " = <b>" + num(c) + "</b>" +
+        "<small>The cut is where z = 0, so f = g(0) = 0.5.</small></div>");
+      out.push("<p>" + (w > 0 ? "Cities to the right of x = " + num(c) + " get f above 0.5 and are predicted yes."
+        : "w is negative, so the curve falls: cities to the <b>left</b> of x = " + num(c) + " are predicted yes. That is the wrong way round for this data.") + "</p>");
+    }
+    if (wrong.length) {
+      out.push("<p>Wrong side: " + (wrong.length === 1 ? "city " : "cities ") + wrong.join(", ") + ". " +
+        (wrong.length === 1 ? "It costs " : "Together they cost ") + fmt(wrongLoss) + " of the total " + fmt(total) +
+        " (" + Math.round(100 * wrongLoss / total) + "%).</p>");
+    } else {
+      out.push("<p>Every city is on the right side of the cut. The cost is still above 0, because a city close to the cut gets f near 0.5, not 0 or 1.</p>");
+    }
+    out.push("<p>Compare: w = 1, b = −4.5 gives J = " + fmt(J(1, -4.5)) + ". This setting gives <b>J = " + fmt(J(w, b)) + "</b>, " +
+      (Math.abs(J(w, b) - J(1, -4.5)) < 0.0005 ? "the same." : (J(w, b) < J(1, -4.5) ? "lower, so it fits better." : "higher, so it fits worse.")) + "</p>");
+    out.push("<p class=\"foot\">Changing b slides the curve and the cut left or right. Changing w makes the curve steeper or flatter, and with b fixed it also moves the cut, because the cut is at −b / w.</p>");
+    $("notes").innerHTML = out.join("");
+    $("statCut").textContent = w === 0 ? "none (w = 0)" : "x = " + num(c);
+    $("statWrong").textContent = wrong.length ? wrong.length + " (" + wrong.join(", ") + ")" : "0";
+    $("statJ").textContent = fmt(J(w, b));
+  }
+
+  // ---------- wiring ----------
+  function setWB(w, b) {
+    state.w = Math.round(w * 1000) / 1000; state.b = Math.round(b * 1000) / 1000;
+    $("wRange").value = state.w; $("wNum").value = state.w;
+    $("bRange").value = state.b; $("bNum").value = state.b;
+    render();
+  }
+  function render() { drawRaw(); drawLab(); drawCost(); buildTable(); notes(); }
+  $("wRange").addEventListener("input", function () { setWB(Number(this.value), state.b); });
+  $("bRange").addEventListener("input", function () { setWB(state.w, Number(this.value)); });
+  $("wNum").addEventListener("change", function () { var v = parse(this.value); if (!isNaN(v)) setWB(v, state.b); });
+  $("bNum").addEventListener("change", function () { var v = parse(this.value); if (!isNaN(v)) setWB(state.w, v); });
+  Array.prototype.forEach.call(document.querySelectorAll(".presets button"), function (btn) {
+    btn.addEventListener("click", function () { setWB(Number(btn.dataset.w), Number(btn.dataset.b)); });
+  });
+  function setTab(t) {
+    state.costTab = t;
+    $("tabW").setAttribute("aria-pressed", t === "w" ? "true" : "false");
+    $("tabB").setAttribute("aria-pressed", t === "b" ? "true" : "false");
+    $("tabWB").setAttribute("aria-pressed", t === "wb" ? "true" : "false");
+    $("tab3D").setAttribute("aria-pressed", t === "3d" ? "true" : "false");
+    drawCost();
+  }
+  $("tabW").addEventListener("click", function () { setTab("w"); });
+  $("tabB").addEventListener("click", function () { setTab("b"); });
+  $("tabWB").addEventListener("click", function () { setTab("wb"); });
+  $("tab3D").addEventListener("click", function () { setTab("3d"); });
+  if (window.matchMedia) { var mq = window.matchMedia("(prefers-color-scheme: dark)"); if (mq.addEventListener) mq.addEventListener("change", function () { drawCost(); }); }
+  $("showBtn").addEventListener("click", function () {
+    state.show = !state.show;
+    this.textContent = state.show ? "Hide answers" : "Show answers";
+    buildTable();
+  });
+  $("clearBtn").addEventListener("click", function () { typed = {}; buildTable(); });
+  render();
+})();
+</script>
+</body>
+</html>
