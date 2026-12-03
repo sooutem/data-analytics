@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gradient descent step by step</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: same lab bench as the contour builder. Controls, then data plot beside the J(w) curve, then the worked table beside the narration. */
+:root {
+  --bg: #F1F4F6;
+  --surface: #FFFFFF;
+  --ink: #14202B;
+  --muted: #5A6774;
+  --line: #D3DAE0;
+  --accent: #D9480F;
+  --accent-soft: #FFE6D5;
+  --curve: #0C5468;
+  --good: #1B7A4B;
+  --font-body: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", "Consolas", "Courier New", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E141A; --surface: #161F28; --ink: #E4EAEF; --muted: #93A1AE; --line: #2B3743;
+    --accent: #FF7D45; --accent-soft: #3A2418; --curve: #63D2E0; --good: #5FD39A;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E141A; --surface: #161F28; --ink: #E4EAEF; --muted: #93A1AE; --line: #2B3743;
+  --accent: #FF7D45; --accent-soft: #3A2418; --curve: #63D2E0; --good: #5FD39A;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.45; }
+.wrap { max-width: 1360px; margin: 0 auto; padding: 20px 20px 40px; display: flex; flex-direction: column; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
+h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+.formula { font-family: var(--font-mono); font-size: 16px; color: var(--muted); display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.formula b { color: var(--ink); font-weight: 600; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.card h2 { font-size: 15px; font-weight: 600; margin-bottom: 8px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card h2 span { font-weight: 400; color: var(--muted); }
+.bar { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; }
+.field { display: flex; align-items: center; gap: 6px; }
+.field label { font-size: 14px; color: var(--muted); }
+select, input[type="number"] { font: 15px var(--font-mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+input[type="number"] { width: 84px; }
+button { font: 600 15px var(--font-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.spacer { flex: 1; }
+.progress { font-family: var(--font-mono); font-size: 14px; color: var(--muted); }
+.stages { display: flex; flex-wrap: wrap; gap: 6px; }
+.stage { font: 13px var(--font-body); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.stage.done { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.stage.now { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.plots { display: grid; grid-template-columns: 1fr 1.2fr; gap: 16px; }
+.plots.three { grid-template-columns: repeat(3, 1fr); }
+input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+.lower { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+@media (max-width: 1100px) { .plots.three { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 960px) { .plots, .plots.three, .lower { grid-template-columns: 1fr; } }
+canvas { display: block; width: 100%; }
+#curveCanvas { cursor: crosshair; }
+.caption { font-size: 14px; color: var(--muted); margin-top: 6px; }
+.caption b { color: var(--ink); font-family: var(--font-mono); font-weight: 600; }
+.signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.sign { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 14px; color: var(--muted); }
+.sign b { display: block; font-family: var(--font-mono); font-size: 15px; color: var(--ink); }
+.sign.on { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+@media (max-width: 560px) { .signs { grid-template-columns: 1fr; } }
+.tablebox { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-family: var(--font-mono); font-size: 15px; font-variant-numeric: tabular-nums; }
+th { text-align: right; font: 600 13px var(--font-body); color: var(--muted); padding: 5px 8px; border-bottom: 2px solid var(--line); white-space: nowrap; }
+td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th.grp { text-align: center; font-weight: 400; border-bottom: none; padding-bottom: 0; }
+td.ex { background: var(--accent-soft); }
+td.wait { color: var(--line); }
+td.new { color: var(--accent); font-weight: 600; }
+tfoot td { border-bottom: none; font-weight: 600; }
+.workings { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; font-family: var(--font-mono); font-size: 16px; }
+.workings div { padding: 8px 10px; line-height: 1.6; border-radius: 6px; border: 1px solid var(--line); }
+.workings div.wait { color: var(--muted); border-style: dashed; }
+.workings div.now { border-color: var(--accent); background: var(--accent-soft); }
+.workings .deriv { font-family: var(--font-body); font-size: 15px; }
+.workings .deriv code { font-family: var(--font-mono); }
+.workings ol { margin: 4px 0 0; padding-left: 22px; }
+.workings small { font-family: var(--font-body); font-size: 13px; color: var(--muted); display: block; }
+#narration { display: flex; flex-direction: column; gap: 10px; font-size: 16px; max-width: 68ch; }
+#narration code { font-family: var(--font-mono); font-size: 15px; }
+.history { margin-top: 14px; max-height: 260px; overflow-y: auto; }
+.history h3 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.keys { font-size: 13px; color: var(--muted); }
+kbd { font: 12px var(--font-mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; }
+.foot { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Gradient descent step by step</h1>
+    <div class="formula">
+      <span><b>J(w,b) = (1/2m) &Sigma; (f<sub>w,b</sub>(x<sup>(i)</sup>) &minus; y<sup>(i)</sup>)&sup2;</b></span>
+      <span>w = w &minus; &alpha; &part;J(w,b)/&part;w &nbsp; b = b &minus; &alpha; &part;J(w,b)/&part;b</span>
+      <span>so w = w &minus; &alpha; &middot; <b>(1/m) &Sigma; (f<sub>w,b</sub>(x<sup>(i)</sup>) &minus; y<sup>(i)</sup>) x<sup>(i)</sup></b> &nbsp;&larr; the &Sigma; is inside &part;J/&part;w</span>
+    </div>
+  </header>
+
+  <section class="card bar">
+    <div class="field"><label for="w0">Start at w =</label><input type="number" id="w0" value="0" step="0.1"></div>
+    <div class="field"><label for="alpha">Learning rate &alpha;</label>
+      <select id="alpha">
+        <option value="0.005">0.005</option>
+        <option value="0.01" selected>0.01</option>
+        <option value="0.02">0.02</option>
+        <option value="0.026">0.026</option>
+        <option value="0.04">0.04</option>
+        <option value="0.055">0.055</option>
+        <option value="custom">Other&hellip;</option>
+      </select>
+      <input type="number" id="alphaCustom" step="0.001" value="0.03" hidden aria-label="Custom learning rate">
+    </div>
+    <div class="field"><input type="checkbox" id="bFixed" checked><label for="bFixed">Keep b fixed at 0, as in the exercise</label></div>
+    <div class="field" id="b0Field" hidden><label for="b0">Start at b =</label><input type="number" id="b0" value="0" step="0.1"></div>
+    <button class="primary" id="stepBtn" type="button">Step &rarr;</button>
+    <button id="iterBtn" type="button">Finish this iteration</button>
+    <button id="run10" type="button">Run 10 iterations</button>
+    <button id="playBtn" type="button">Play</button>
+    <button id="resetBtn" type="button">Reset</button>
+    <span class="spacer"></span>
+    <span class="progress" id="progress"></span>
+    <div class="stages" id="stages" aria-label="Parts of one iteration"></div>
+  </section>
+
+  <section class="plots">
+    <div class="card">
+      <h2><b style="font-weight:600">Ten cities and the line f<sub>w,b</sub>(x) = wx + b</b> <span>dashed = errors</span></h2>
+      <canvas id="dataCanvas" aria-label="Scatter plot of ten cities with the current line"></canvas>
+      <p class="caption" id="dataCaption"></p>
+    </div>
+    <div class="card">
+      <h2><span style="color:var(--ink);font-weight:600" id="curveTitle">Cost J(w, b) as w changes</span> <span id="curveNote">hollow dots = the ten group answers from the exercise</span></h2>
+      <canvas id="curveCanvas" aria-label="The cost curve J of w with the current point, tangent line and steps"></canvas>
+      <div class="signs">
+        <div class="sign" id="signPos"><b>&part;J/&part;w &gt; 0</b>Cost rises to the right, so subtracting moves w left.</div>
+        <div class="sign" id="signNeg"><b>&part;J/&part;w &lt; 0</b>Cost falls to the right, so subtracting a negative moves w right.</div>
+        <div class="sign" id="signZero"><b>&part;J/&part;w &asymp; 0</b>Flat tangent: the minimum. Steps shrink to nothing.</div>
+      </div>
+      <p class="caption">Click the curve to start from a different w.</p>
+    </div>
+    <div class="card" id="bCard" hidden>
+      <h2><span style="color:var(--ink);font-weight:600" id="bTitle">Cost J(w, b) as b changes</span> <span>w held at its current value</span></h2>
+      <canvas id="bCanvas" aria-label="The cost as b changes, with the tangent for the partial derivative with respect to b"></canvas>
+      <p class="caption">The slope of this curve is &part;J/&part;b. It is much flatter than the w curve, so b moves slowly.</p>
+    </div>
+  </section>
+
+  <section class="lower">
+    <div class="card">
+      <h2 id="calcTitle">The calculation</h2>
+      <div class="tablebox" id="table"></div>
+      <div class="workings" id="workings"></div>
+    </div>
+    <div class="card">
+      <h2>What is happening <span class="keys"><kbd>&rarr;</kbd> step &nbsp; <kbd>Space</kbd> play</span></h2>
+      <div id="narration" aria-live="polite"></div>
+      <div class="history">
+        <h3>Iterations so far</h3>
+        <div class="tablebox" id="history"></div>
+      </div>
+      <p class="foot" id="foot"></p>
+    </div>
+  </section>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const X = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const Y = [1, 3, 2, 5, 4, 7, 6, 9, 8, 11];
+const M = X.length;
+const GROUP_W = [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8];
+const STAGES = ["Cost J at this w", "Nudge w: does J go up or down?", "Differentiate one city’s term", "Add up all ten: the derivative", "Multiply by α", "Update"];
+const H = 0.1; // size of the nudge
+const EX = 9; // index of the example city (city 10)
+const PD = "∂";
+const dW = `${PD}J/${PD}w`, dB = `${PD}J/${PD}b`;
+
+/* least-squares minimum, with b fixed at 0 and with b free */
+const OPT0 = { w: 391 / 385, b: 0 };
+const OPT1 = (() => { const mx = 5.5, my = 5.6; let sxx = 0, sxy = 0; X.forEach((x, i) => { sxx += (x - mx) ** 2; sxy += (x - mx) * (Y[i] - my); }); const w = sxy / sxx; return { w, b: my - w * mx }; })();
+
+const S = { w: 0, b: 0, bFixed: true, alpha: 0.01, sub: 0, k: 0, hist: [], playing: false, timer: null, stopped: false };
+
+const minus = s => s.replace(/^-/, "−");
+const fx = (v, d) => minus((Math.abs(v) < 0.5 * Math.pow(10, -d) ? 0 : v).toFixed(d));
+const f2 = v => fx(v, 2), f3 = v => fx(v, 3);
+const fa = v => minus(String(v));
+const opt = () => S.bFixed ? OPT0 : OPT1;
+
+function J(w, b) { let s = 0; for (let i = 0; i < M; i++) { const e = w * X[i] + b - Y[i]; s += e * e; } return s / (2 * M); }
+function rows(w, b) { return X.map((x, i) => { const f = w * x + b; const e = f - Y[i]; return { x, y: Y[i], f, e, ex: e * x }; }); }
+function grads(w, b) { const R = rows(w, b); const se = R.reduce((s, r) => s + r.e, 0), sex = R.reduce((s, r) => s + r.ex, 0); return { sex, se, gw: sex / M, gb: S.bFixed ? 0 : se / M }; }
+
+function readAlpha() {
+  const v = $("alpha").value;
+  const a = v === "custom" ? parseFloat($("alphaCustom").value) : parseFloat(v);
+  return isFinite(a) && a > 0 ? a : 0.01;
+}
+function num(id, d) { const v = parseFloat($(id).value); return isFinite(v) ? v : d; }
+function reset(wStart, bStart) {
+  stop();
+  S.bFixed = $("bFixed").checked;
+  $("b0Field").hidden = S.bFixed; $("bCard").hidden = S.bFixed;
+  document.querySelector(".plots").classList.toggle("three", !S.bFixed);
+  const w = wStart !== undefined ? wStart : num("w0", 0);
+  const b = S.bFixed ? 0 : (bStart !== undefined ? bStart : num("b0", 0));
+  $("w0").value = +w.toFixed(3); $("b0").value = +b.toFixed(3);
+  Object.assign(S, { w, b, alpha: readAlpha(), sub: 0, k: 0, hist: [], stopped: false });
+  render();
+}
+
+function step() {
+  if (S.stopped) return;
+  S.alpha = readAlpha();
+  if (S.sub === 5) { const h = last(); S.w = h.wNew; S.b = h.bNew; S.sub = 0; return; }
+  S.sub++;
+  if (S.sub === 5) {
+    const g = grads(S.w, S.b);
+    const tmpW = S.w - S.alpha * g.gw, tmpB = S.b - S.alpha * g.gb; // simultaneous update: both use the old w and b
+    S.k++;
+    S.hist.push({ k: S.k, w: S.w, b: S.b, J: J(S.w, S.b), gw: g.gw, gb: g.gb, alpha: S.alpha, wNew: tmpW, bNew: tmpB, Jnew: J(tmpW, tmpB) });
+    if (!isFinite(tmpW) || Math.abs(tmpW) > 1e4 || Math.abs(tmpB) > 1e4) S.stopped = true;
+  }
+}
+function finishIteration() { if (S.sub === 5) step(); while (S.sub < 5 && !S.stopped) step(); }
+function runN(n) { for (let i = 0; i < n && !S.stopped; i++) finishIteration(); }
+function stop() { S.playing = false; clearInterval(S.timer); $("playBtn").textContent = "Play"; }
+function play() {
+  if (S.stopped) return;
+  S.playing = true; $("playBtn").textContent = "Pause";
+  S.timer = setInterval(() => { step(); render(); if (S.stopped) stop(); }, 1100);
+}
+function last() { return S.hist[S.hist.length - 1]; }
+
+/* ---------- drawing helpers ---------- */
+function colors() {
+  return { ink: cssv("--ink"), muted: cssv("--muted"), line: cssv("--line"), accent: cssv("--accent"), soft: cssv("--accent-soft"),
+    curve: cssv("--curve"), good: cssv("--good"), surface: cssv("--surface"), mono: cssv("--font-mono"), body: cssv("--font-body") };
+}
+function prep(cv, ratio) {
+  const d = window.devicePixelRatio || 1;
+  const w = cv.parentElement.clientWidth - 32; const h = Math.round(Math.min(w * ratio, 520));
+  cv.style.height = h + "px"; cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+  const ctx = cv.getContext("2d"); ctx.setTransform(d, 0, 0, d, 0, 0);
+  return { ctx, w, h };
+}
+function area(w, h, x0, x1, y0, y1) {
+  const L = 56, R = 14, T = 14, B = 44;
+  return { L, R, T, B, w, h, x0, x1, y0, y1,
+    px: x => L + (x - x0) / (x1 - x0) * (w - L - R),
+    py: y => h - B - (y - y0) / (y1 - y0) * (h - T - B),
+    ix: p => x0 + (p - L) / (w - L - R) * (x1 - x0) };
+}
+function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x))); const f = x / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
+function ticks(a, b, n = 6) { const st = niceStep((b - a) / n); const o = []; for (let t = Math.ceil(a / st - 1e-9) * st; t <= b + 1e-9; t += st) o.push(Math.abs(t) < st * 1e-6 ? 0 : t); return o; }
+function axes(ctx, P, xl, yl, C, yFloor = -Infinity) {
+  ctx.font = `12px ${C.mono}`; ctx.lineWidth = 1; ctx.fillStyle = C.muted; ctx.strokeStyle = C.line;
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ticks(P.x0, P.x1).forEach(t => { const x = P.px(t); ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.moveTo(x, P.T); ctx.lineTo(x, P.h - P.B); ctx.stroke(); ctx.globalAlpha = 1; ctx.fillText(minus(String(+t.toFixed(6))), x, P.h - P.B + 6); });
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  ticks(P.y0, P.y1, 5).filter(t => t >= yFloor).forEach(t => { const y = P.py(t); ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.moveTo(P.L, y); ctx.lineTo(P.w - P.R, y); ctx.stroke(); ctx.globalAlpha = 1; ctx.fillText(minus(String(+t.toFixed(6))), P.L - 6, y); });
+  ctx.strokeRect(P.L, P.T, P.w - P.L - P.R, P.h - P.T - P.B);
+  ctx.font = `600 13px ${C.body}`; ctx.fillStyle = C.ink; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+  ctx.fillText(xl, P.L + (P.w - P.L - P.R) / 2, P.h - 2);
+  ctx.save(); ctx.translate(14, P.T + (P.h - P.T - P.B) / 2); ctx.rotate(-Math.PI / 2); ctx.textBaseline = "middle"; ctx.fillText(yl, 0, 0); ctx.restore();
+}
+function halo(ctx, s, x, y, C) { ctx.lineWidth = 4; ctx.strokeStyle = C.surface; ctx.strokeText(s, x, y); ctx.fillText(s, x, y); }
+function arrow(ctx, x1, y1, x2, y2, color, width) {
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = width;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  if (Math.hypot(x2 - x1, y2 - y1) < 4) return;
+  const a = Math.atan2(y2 - y1, x2 - x1), L = 10;
+  ctx.setLineDash([]);
+  ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - L * Math.cos(a - 0.4), y2 - L * Math.sin(a - 0.4)); ctx.lineTo(x2 - L * Math.cos(a + 0.4), y2 - L * Math.sin(a + 0.4)); ctx.closePath(); ctx.fill();
+}
+function dot(ctx, x, y, r, fill, C) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C.surface; ctx.stroke(); }
+function clip(ctx, P) { ctx.save(); ctx.beginPath(); ctx.rect(P.L, P.T, P.w - P.L - P.R, P.h - P.T - P.B); ctx.clip(); }
+
+/* ---------- data plot ---------- */
+function renderData(C) {
+  const { ctx, w, h } = prep($("dataCanvas"), 0.8);
+  const P = area(w, h, 0, 11, -1, 13);
+  axes(ctx, P, "x, population (10,000s)", "y, profit ($10,000s)", C);
+  clip(ctx, P);
+  const lineAt = (wv, bv, color, width, alpha) => { ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(P.px(0), P.py(bv)); ctx.lineTo(P.px(11), P.py(11 * wv + bv)); ctx.stroke(); ctx.globalAlpha = 1; };
+  ctx.setLineDash([2, 4]); lineAt(opt().w, opt().b, C.good, 1.5, 0.8); ctx.setLineDash([]);
+  if (S.sub === 1 || S.sub === 2) { ctx.setLineDash([7, 5]); lineAt(S.w + H, S.b, C.muted, 2, 1); ctx.setLineDash([]); }
+  if (S.sub <= 4) {
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = C.accent; ctx.lineWidth = 2;
+    X.forEach((x, i) => { ctx.beginPath(); ctx.moveTo(P.px(x), P.py(Y[i])); ctx.lineTo(P.px(x), P.py(S.w * x + S.b)); ctx.stroke(); });
+    ctx.setLineDash([]);
+  }
+  if (S.sub === 5) { lineAt(S.w, S.b, C.ink, 2, 0.35); lineAt(last().wNew, last().bNew, C.accent, 2.6, 1); }
+  else lineAt(S.w, S.b, C.ink, 2.6, 1);
+  ctx.restore();
+  X.forEach((x, i) => dot(ctx, P.px(x), P.py(Y[i]), 6, C.curve, C));
+  const o = opt(); const best = S.bFixed ? `w = ${f3(o.w)}` : `w = ${f3(o.w)}, b = ${f3(o.b)}`;
+  const cur = (wv, bv) => S.bFixed ? `w = ${f3(wv)}` : `w = ${f3(wv)}, b = ${f3(bv)}`;
+  $("dataCaption").innerHTML = (S.sub === 1 || S.sub === 2)
+    ? `Solid line <b>w = ${f3(S.w)}</b>, J = <b>${f2(J(S.w, S.b))}</b>. Dashed grey line <b>w = ${f3(S.w + H)}</b>, J = <b>${f2(J(S.w + H, S.b))}</b>. ${J(S.w + H, S.b) < J(S.w, S.b) ? "The nudged line fits better." : "The nudged line fits worse."}`
+    : S.sub === 5
+    ? `Old line <b>${cur(S.w, S.b)}</b> (faint) and new line <b>${cur(last().wNew, last().bNew)}</b> (orange). The dotted green line is the best fit, <b>${best}</b>.`
+    : `Current line <b>${cur(S.w, S.b)}</b>, cost <b>J = ${f2(J(S.w, S.b))}</b>. The dotted green line is the best fit, <b>${best}</b>.`;
+}
+
+/* ---------- one slice of the cost: J against w (b held) or J against b (w held) ---------- */
+function renderSlice(C, which) {
+  const isW = which === "w";
+  const cv = $(isW ? "curveCanvas" : "bCanvas");
+  const { ctx, w, h } = prep(cv, S.bFixed ? 0.72 : 0.8);
+  const at5 = S.sub === 5, LH = last();
+  // the slice is taken at the current values; after the update it moves to the new ones
+  const hold = isW ? (at5 ? LH.bNew : S.b) : (at5 ? LH.wNew : S.w);
+  const holdOld = isW ? S.b : S.w;
+  const f = v => isW ? J(v, hold) : J(hold, v);
+  const fOld = v => isW ? J(v, holdOld) : J(holdOld, v);
+  const pathVals = S.hist.flatMap(hh => isW ? [hh.w, hh.wNew] : [hh.b, hh.bNew]).filter(isFinite);
+  let lo = isW ? -0.3 : -3, hi = isW ? 2.3 : 3;
+  lo = Math.min(lo, ...pathVals, isW ? S.w : S.b); hi = Math.max(hi, ...pathVals, isW ? S.w : S.b);
+  const pad = (hi - lo) * 0.04; lo -= pad; hi += pad;
+  const jmax = Math.max(f(lo), f(hi), fOld(lo), fOld(hi)) * 1.06;
+  const P = area(w, h, lo, hi, -jmax * 0.14, jmax);
+  if (isW) S.curveP = P; else S.bP = P;
+  axes(ctx, P, isW ? "w" : "b", isW ? (S.bFixed ? "J(w, 0)" : "J(w, b)") : "J(w, b)", C, 0);
+  ctx.strokeStyle = C.line; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(P.L, P.py(0)); ctx.lineTo(P.w - P.R, P.py(0)); ctx.stroke();
+  clip(ctx, P);
+  const drawCurve = (fn, color, width, dash) => { ctx.setLineDash(dash); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); for (let k = 0; k <= 300; k++) { const v = lo + (hi - lo) * k / 300; const x = P.px(v), y = P.py(fn(v)); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); ctx.setLineDash([]); };
+  if (at5 && !S.bFixed) drawCurve(fOld, C.muted, 1.5, [5, 4]);
+  drawCurve(f, C.curve, 2.5, []);
+  if (isW && S.bFixed) GROUP_W.forEach(g => { ctx.beginPath(); ctx.arc(P.px(g), P.py(J(g, 0)), 4.5, 0, 7); ctx.fillStyle = C.surface; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = C.curve; ctx.stroke(); });
+  // earlier iterations, shown on the curve they were taken on
+  if (S.bFixed && isW) {
+    S.hist.forEach((hh, i) => {
+      if (at5 && i === S.hist.length - 1) return;
+      const a = isW ? hh.w : hh.b, z = isW ? hh.wNew : hh.bNew;
+      ctx.setLineDash([4, 3]); arrow(ctx, P.px(a), P.py(hh.J), P.px(z), P.py(hh.Jnew), C.muted, 1.2); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(P.px(a), P.py(hh.J), 4, 0, 7); ctx.fillStyle = C.muted; ctx.fill();
+    });
+  }
+  const o = opt(); const ov = isW ? o.w : o.b;
+  ctx.setLineDash([2, 4]); ctx.strokeStyle = C.good; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(P.px(ov), P.py(0)); ctx.lineTo(P.px(ov), P.T); ctx.stroke(); ctx.setLineDash([]);
+  const cv0 = isW ? S.w : S.b, cj = J(S.w, S.b), g = grads(S.w, S.b), slope = isW ? g.gw : g.gb;
+  if (isW && S.sub === 0) {
+    ctx.setLineDash([3, 3]); ctx.strokeStyle = C.accent; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(P.px(cv0), P.py(0)); ctx.lineTo(P.px(cv0), P.py(cj)); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (isW && (S.sub === 1 || S.sub === 2 || S.sub === 3)) {
+    const j2 = J(S.w + H, S.b);
+    const ext = (hi - lo) * 0.12, sl = (j2 - cj) / H;
+    ctx.globalAlpha = S.sub === 3 ? 0.35 : 1;
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(P.px(cv0 - ext), P.py(cj - sl * ext)); ctx.lineTo(P.px(cv0 + H + ext), P.py(j2 + sl * ext)); ctx.stroke();
+    ctx.setLineDash([3, 3]); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(P.px(cv0), P.py(cj)); ctx.lineTo(P.px(cv0 + H), P.py(cj)); ctx.lineTo(P.px(cv0 + H), P.py(j2)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(P.px(cv0 + H), P.py(j2), 6, 0, 7); ctx.fillStyle = C.surface; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = C.ink; ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  if (S.sub >= 3 && !at5) {
+    const span = (hi - lo) * 0.18;
+    ctx.strokeStyle = C.accent; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(P.px(cv0 - span), P.py(cj - slope * span)); ctx.lineTo(P.px(cv0 + span), P.py(cj + slope * span)); ctx.stroke();
+    const run = span * 0.6; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(P.px(cv0), P.py(cj)); ctx.lineTo(P.px(cv0 + run), P.py(cj)); ctx.lineTo(P.px(cv0 + run), P.py(cj + slope * run)); ctx.stroke(); ctx.setLineDash([]);
+  }
+  const yb = P.py(-P.y1 * 0.045);
+  if (S.sub >= 4) {
+    const st = S.alpha * slope;
+    arrow(ctx, P.px(cv0), yb, P.px(cv0 - st), yb, C.accent, 3);
+  }
+  if (at5) {
+    const nv = isW ? LH.wNew : LH.bNew;
+    ctx.setLineDash([3, 3]); ctx.strokeStyle = C.accent; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(P.px(nv), yb); ctx.lineTo(P.px(nv), P.py(LH.Jnew)); ctx.stroke(); ctx.setLineDash([]);
+    dot(ctx, P.px(cv0), P.py(LH.J), 6, C.muted, C);
+    dot(ctx, P.px(nv), P.py(LH.Jnew), 8, C.accent, C);
+  } else dot(ctx, P.px(cv0), P.py(cj), 8, C.accent, C);
+  ctx.restore();
+  ctx.font = `600 13px ${C.mono}`; ctx.textBaseline = "bottom"; ctx.textAlign = "left";
+  ctx.fillStyle = C.good; halo(ctx, `best fit ${which} = ${f3(ov)}`, Math.min(P.px(ov) + 6, w - P.R - 160), P.T + 18, C);
+  if (isW && S.sub === 0) {
+    ctx.fillStyle = C.accent; ctx.textAlign = "left";
+    halo(ctx, `height J = ${f2(cj)} (never negative)`, Math.min(P.px(cv0) + 12, w - P.R - 250), Math.max((P.py(0) + P.py(cj)) / 2, P.T + 40), C);
+  }
+  if (isW && (S.sub === 1 || S.sub === 2)) {
+    const j2 = J(S.w + H, S.b);
+    ctx.fillStyle = C.ink; ctx.textAlign = "left";
+    const lx = Math.min(P.px(cv0 + H) + 12, w - P.R - 230), ly = Math.max(P.py(Math.min(cj, j2)) + 22, P.T + 40);
+    halo(ctx, `run = ${H}, rise = ${f2(j2 - cj)}`, lx, ly, C);
+    halo(ctx, `slope ≈ ${f2(j2 - cj)} / ${H} = ${f2((j2 - cj) / H)}`, lx, ly + 20, C);
+  }
+  if (S.sub >= 3 && !at5) {
+    ctx.fillStyle = C.accent;
+    halo(ctx, `slope = ${isW ? dW : dB} = ${f2(slope)}`, Math.min(P.px(cv0) + 12, w - P.R - 200), Math.max(P.py(cj) - 14, P.T + 40), C);
+  }
+  if (S.sub >= 4) {
+    const st = S.alpha * slope;
+    ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = C.accent;
+    halo(ctx, `step = −α·${isW ? dW : dB} = ${f3(-st)}`, Math.max(P.L + 120, Math.min(w - P.R - 120, (P.px(cv0) + P.px(cv0 - st)) / 2)), yb + 7, C);
+  }
+  if (isW) {
+    ["signPos", "signNeg", "signZero"].forEach(id => $(id).classList.remove("on"));
+    if (S.sub >= 3) $(Math.abs(g.gw) < 0.05 ? "signZero" : g.gw > 0 ? "signPos" : "signNeg").classList.add("on");
+    $("curveTitle").textContent = S.bFixed ? "Cost J(w, b) as w changes, with b = 0" : `Cost J(w, b) as w changes, with b held at ${f3(hold)}`;
+    $("curveNote").textContent = S.bFixed ? "hollow dots = the ten group answers from the exercise" : "the slope of this curve is ∂J/∂w";
+  }
+}
+
+/* ---------- table and workings ---------- */
+function renderTable() {
+  const w = S.w, b = S.b, R = rows(w, b), sub = S.sub, g = grads(w, b);
+  const sse = R.reduce((t, r) => t + r.e * r.e, 0);
+  $("calcTitle").textContent = `Iteration ${sub === 5 ? S.k : S.k + 1}, at w = ${f3(w)}${S.bFixed ? "" : `, b = ${f3(b)}`}`;
+  const cell = (show, v, cls = "") => show ? `<td class="${cls}">${v}</td>` : `<td class="wait">·</td>`;
+  const showD = sub >= 2;
+  $("table").innerHTML = `<table><thead>
+  <tr><th class="grp" colspan="4"></th><th class="grp">for the cost J</th><th class="grp">for ${dW}</th></tr>
+  <tr><th>i</th><th>x<sup>(i)</sup>, y<sup>(i)</sup></th><th>f<sub>w,b</sub>(x<sup>(i)</sup>) = wx + b</th><th>error f − y</th><th>error²</th><th>error × x</th></tr></thead><tbody>${
+    R.map((r, i) => { const ex = sub === 2 && i === EX ? "ex" : ""; return `<tr><td>${i + 1}</td><td>${r.x}, ${r.y}</td><td class="${ex}">${f3(r.f)}</td><td class="${ex}">${f3(r.e)}</td><td>${f3(r.e * r.e)}</td>${cell(showD, f3(r.ex), sub === 2 ? (i === EX ? "ex new" : "new") : "")}</tr>`; }).join("")
+  }</tbody><tfoot><tr><td colspan="3">Sum Σ</td><td>${S.bFixed ? "" : (sub >= 3 ? f3(g.se) : "")}</td><td>${f3(sse)}</td>${cell(sub >= 3, f3(g.sex), sub === 3 ? "new" : "")}</tr></tfoot></table>`;
+
+  const box = (k, html, note) => `<div class="${sub < k ? "wait" : sub === k ? "now" : ""}">${sub < k ? STAGES[k] : html}${note && sub >= k ? `<small>${note}</small>` : ""}</div>`;
+  const J0 = J(w, b), J1 = J(w + H, b), Jt = J(w + 0.001, b);
+  const r = R[EX];
+  const stW = S.alpha * g.gw, stB = S.alpha * g.gb;
+  const deriv = `<div class="deriv">Take one city, city ${EX + 1} (x = ${r.x}, y = ${r.y}). Its share of J is <code>(1/${2 * M})(wx + b − y)² = (1/${2 * M})(${f3(r.e)})² = ${f3(r.e * r.e / (2 * M))}</code>.
+    <ol>
+      <li>Power rule for a square: <code>d(u²)/dw = 2u · du/dw</code>.</li>
+      <li>Here <code>u = wx + b − y = ${f3(r.e)}</code>. Only <code>wx</code> changes with w, so <code>du/dw = x = ${r.x}</code>.</li>
+      <li>Slope of this share: <code>(1/${2 * M}) × 2 × (${f3(r.e)}) × ${r.x} = (1/${M}) × (${f3(r.ex)}) = ${f3(r.ex / M)}</code>.</li>
+      ${S.bFixed ? "" : `<li>For b, <code>du/db = 1</code>, so its slope in b is <code>(1/${M}) × (${f3(r.e)}) = ${f3(r.e / M)}</code>.</li>`}
+    </ol>
+    The 2 from the square cancels the ½ in <code>1/(2m)</code>, leaving <code>1/m</code>. The square is gone, so the error keeps its sign: negative when the line is below the point.</div>`;
+  $("workings").innerHTML =
+    box(0, `J = Σ error² / (2m) = ${f3(sse)} / ${2 * M} = ${f2(J0)}`, "every error is squared, so J can never be negative. It is the height of the point on the curve.") +
+    box(1, `J(w + ${H}) = ${f2(J1)}, change = ${f2(J1)} − ${f2(J0)} = ${f2(J1 - J0)}<br>slope ≈ change / nudge = ${f2(J1 - J0)} / ${H} = ${f2((J1 - J0) / H)}`,
+      `${J1 < J0 ? "J went down when w went up, so the slope is negative" : "J went up when w went up, so the slope is positive"}${S.bFixed ? "" : ". b is held still while w is nudged: that is what “partial” means"}`) +
+    box(2, deriv) +
+    box(3, `${dW} = (1/${M}) × Σ(error × x) = (1/${M}) × (${f3(g.sex)}) = ${f3(g.gw)}${S.bFixed ? "" : `<br>${dB} = (1/${M}) × Σ error = (1/${M}) × (${f3(g.se)}) = ${f3(g.gb)}`}`,
+      `J adds up all ten squared errors, so its slope adds up all ten slopes: the Σ in J becomes the Σ in ∂J/∂w. Compare the nudge estimate ${f2((J1 - J0) / H)}: a smaller nudge of 0.001 gives ${f2((Jt - J0) / 0.001)}, closer still.`) +
+    box(4, `α · ${dW} = ${fa(S.alpha)} × ${f3(g.gw)} = ${f3(stW)}${S.bFixed ? "" : `<br>α · ${dB} = ${fa(S.alpha)} × ${f3(g.gb)} = ${f3(stB)}`}`, "the learning rate turns each slope into a step size") +
+    box(5, `w = ${f3(w)} − (${f3(stW)}) = ${f3(w - stW)}${S.bFixed ? `<br>b = 0 (fixed)` : `<br>b = ${f3(b)} − (${f3(stB)}) = ${f3(b - stB)}`}`,
+      `${S.bFixed ? "" : "both use the old w and b, then both are assigned together. "}Cost goes from J = ${f2(J0)} to J = ${f2(J(w - stW, b - stB))}`);
+}
+
+function renderNarration() {
+  const w = S.w, b = S.b, R = rows(w, b), g = grads(w, b);
+  const neg = R.filter(r => r.e < 0).length;
+  const J0 = J(w, b), J1 = J(w + H, b);
+  let t = "";
+  switch (S.sub) {
+    case 0:
+      t = `<p><b>The cost at w = ${f3(w)}${S.bFixed ? "" : `, b = ${f3(b)}`}.</b> For each city, predict <code>f = ${f3(w)} × x ${b < 0 ? "−" : "+"} ${f3(Math.abs(b))}</code>, find the error <code>f − y</code>, and square it. Add the squares and divide by <code>2m = ${2 * M}</code>: <code>J = ${f2(J0)}</code>.</p>
+      <p>${neg} of the 10 errors are negative because the line is below those points, but every square is positive. So <b>J is always positive</b>. On the curve, J is the height of the orange point.</p>
+      <p>Gradient descent needs one more thing: which way to move w to make J smaller. Press <b>Step</b>.</p>`; break;
+    case 1:
+      t = `<p><b>Nudge w and watch J.</b> Move w from ${f3(w)} to ${f3(w + H)}${S.bFixed ? "" : ", keeping b where it is"}. The cost goes from <code>${f2(J0)}</code> to <code>${f2(J1)}</code>, a change of <code>${f2(J1 - J0)}</code>.</p>
+      <p>Rise over run: <code>${f2(J1 - J0)} / ${H} = ${f2((J1 - J0) / H)}</code>. ${J1 < J0 ? `This slope is <b>negative</b> even though J is positive. J is the height; the slope says the ground <b>falls</b> as w increases. The dashed grey line on the left is the nudged line, and it fits the points better.` : `This slope is <b>positive</b>: the ground <b>rises</b> as w increases, so w should go down. The dashed grey line on the left is the nudged line, and it fits worse.`}</p>`; break;
+    case 2:
+      t = `<p><b>Where the formula comes from.</b> Nudging works, but it is only an estimate. Calculus gives the exact slope. J is a sum of ten shares, one per city, and the slope of a sum is the sum of the slopes. So we only need the slope of one share.</p>
+      <p>The workings on the left do this for city ${EX + 1} with today's numbers (highlighted in the table). The result is <code>(1/m) × error × x</code>. The new column <b>error × x</b> repeats this for every city.</p>`; break;
+    case 3:
+      t = `<p><b>Add up the ten slopes:</b> <code>${dW} = (1/${M}) × ${f3(g.sex)} = ${f3(g.gw)}</code>${S.bFixed ? "" : `, and for b, <code>${dB} = (1/${M}) × ${f3(g.se)} = ${f3(g.gb)}</code>`}. This is the formula on slide 38, worked out with numbers.</p>
+      <p>The update rule <code>w = w − α ∂J/∂w</code> shows no Σ because the sum is inside <code>∂J/∂w</code>. Written out, it is <code>w = w − α (1/m) Σ (f − y)·x</code>. The ${f3(g.sex)} is that sum, just as ${f3(R.reduce((t, r) => t + r.e * r.e, 0))} was the sum inside J.</p>
+      <p>It is the slope of the orange tangent line. The nudge gave ${f2((J1 - J0) / H)}, close but not equal, because the curve bends between w and w + ${H}. ${Math.abs(g.gw) < 0.05 ? "The slope is almost zero: w is at the bottom of the curve." : g.gw < 0 ? "Negative slope: increase w to lower the cost." : "Positive slope: decrease w to lower the cost."}</p>`; break;
+    case 4:
+      t = `<p><b>Multiply by the learning rate:</b> <code>α · ${dW} = ${fa(S.alpha)} × ${f3(g.gw)} = ${f3(S.alpha * g.gw)}</code>${S.bFixed ? "" : ` and <code>α · ${dB} = ${f3(S.alpha * g.gb)}</code>`}.</p>
+      <p>The slope gives the direction and how steep the curve is. <code>α</code> decides how far to go. A steeper slope gives a bigger step, so steps shrink by themselves near the minimum.</p>`; break;
+    case 5: {
+      const h = last(); const o = opt(); const crossed = (h.w - o.w) * (h.wNew - o.w) < 0;
+      t = `<p><b>Update:</b> <code>w = ${f3(h.w)} − (${f3(S.alpha * h.gw)}) = ${f3(h.wNew)}</code>${S.bFixed ? "" : ` and <code>b = ${f3(h.b)} − (${f3(S.alpha * h.gb)}) = ${f3(h.bNew)}</code>`}. ${h.gw < 0 ? "Subtracting a negative number moves w to the right." : h.gw > 0 ? "Subtracting a positive number moves w to the left." : ""} The = sign is assignment, as in code.</p>`;
+      if (!S.bFixed) t += `<p>Both new values were computed from the old w and b before either was assigned: the simultaneous update from slide 34.</p>`;
+      if (S.stopped) t += `<p><b>The steps keep growing.</b> With α = ${fa(h.alpha)}, every step jumps past the minimum to a higher point on the other side, so w runs away. Press Reset and pick a smaller α.</p>`;
+      else if (h.Jnew > h.J) t += `<p><b>The cost went up</b>, from ${f2(h.J)} to ${f2(h.Jnew)}. The step jumped over the minimum to a higher point on the other side: α is too large.${S.bFixed ? " For this data any α above 0.052 diverges." : ""}</p>`;
+      else if (Math.abs(h.wNew - h.w) < 0.0005 && Math.abs(h.bNew - h.b) < 0.0005) t += `<p><b>The steps are now tiny.</b> The slopes are nearly zero, so w${S.bFixed ? "" : " and b"} barely change: gradient descent has converged.</p>`;
+      else if (crossed) t += `<p>The cost fell from ${f2(h.J)} to ${f2(h.Jnew)}, but w <b>jumped over</b> its minimum. The next slope has the opposite sign, so the next step comes back.</p>`;
+      else t += `<p>The cost fell from <code>${f2(h.J)}</code> to <code>${f2(h.Jnew)}</code>. Press <b>Step</b> to start iteration ${S.k + 1}, beginning again with the cost at the new w.</p>`;
+      break; }
+  }
+  $("narration").innerHTML = t;
+}
+
+function renderHistory() {
+  if (!S.hist.length) { $("history").innerHTML = `<p class="foot">None yet. Each finished iteration adds a row.</p>`; }
+  else {
+    const bCols = !S.bFixed;
+    $("history").innerHTML = `<table><thead><tr><th>Iteration</th><th>w</th>${bCols ? "<th>b</th>" : ""}<th>J</th><th>${dW}</th>${bCols ? `<th>${dB}</th>` : ""}<th>new w</th>${bCols ? "<th>new b</th>" : ""}</tr></thead><tbody>${
+      S.hist.map(h => `<tr><td>${h.k}</td><td>${f3(h.w)}</td>${bCols ? `<td>${f3(h.b)}</td>` : ""}<td>${f2(h.J)}</td><td>${f2(h.gw)}</td>${bCols ? `<td>${f2(h.gb)}</td>` : ""}<td>${f3(h.wNew)}</td>${bCols ? `<td>${f3(h.bNew)}</td>` : ""}</tr>`).join("")
+    }</tbody></table>`;
+    const hb = $("history").parentElement; hb.scrollTop = hb.scrollHeight;
+  }
+  $("foot").innerHTML = S.bFixed
+    ? `With b = 0, for these ten cities ${dW} = (385w − 391) / 10. So the minimum is at w = 391 / 385 ≈ 1.016, and any α above 2 / 38.5 ≈ 0.052 makes the steps grow.`
+    : `With b free, the least-squares minimum is w = ${f3(OPT1.w)}, b = ${f3(OPT1.b)}, J = 0.445. The cost is much flatter in b than in w, so b takes hundreds of iterations to settle with α = 0.01.`;
+}
+
+function renderStatus() {
+  $("stages").innerHTML = STAGES.map((s, i) => `<span class="stage ${i < S.sub ? "done" : i === S.sub ? "now" : ""}">${i}. ${s}</span>`).join("");
+  $("progress").textContent = `Iteration ${S.sub === 5 ? S.k : S.k + 1} · α = ${fa(S.alpha)}`;
+  ["stepBtn", "iterBtn", "run10", "playBtn"].forEach(id => $(id).disabled = S.stopped);
+}
+
+function render() { const C = colors(); renderData(C); renderSlice(C, "w"); if (!S.bFixed) renderSlice(C, "b"); renderTable(); renderNarration(); renderHistory(); renderStatus(); }
+
+$("stepBtn").onclick = () => { stop(); step(); render(); };
+$("iterBtn").onclick = () => { stop(); finishIteration(); render(); };
+$("run10").onclick = () => { stop(); runN(10); render(); };
+$("playBtn").onclick = () => { S.playing ? stop() : play(); };
+$("resetBtn").onclick = () => reset();
+$("w0").onchange = () => reset();
+$("b0").onchange = () => reset();
+$("bFixed").onchange = () => reset();
+$("alpha").onchange = () => { $("alphaCustom").hidden = $("alpha").value !== "custom"; reset(); };
+$("alphaCustom").onchange = () => reset();
+$("curveCanvas").addEventListener("click", e => {
+  const P = S.curveP; if (!P) return;
+  const r = e.currentTarget.getBoundingClientRect(); const x = e.clientX - r.left;
+  if (x < P.L || x > P.w - P.R) return;
+  reset(Math.round(P.ix(x) * 100) / 100, S.b);
+});
+$("bCanvas").addEventListener("click", e => {
+  const P = S.bP; if (!P) return;
+  const r = e.currentTarget.getBoundingClientRect(); const x = e.clientX - r.left;
+  if (x < P.L || x > P.w - P.R) return;
+  reset(S.w, Math.round(P.ix(x) * 100) / 100);
+});
+document.addEventListener("keydown", e => {
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+  if (e.key === "ArrowRight") { e.preventDefault(); stop(); step(); render(); }
+  else if (e.key === " ") { e.preventDefault(); S.playing ? stop() : play(); }
+});
+new ResizeObserver(() => render()).observe(document.querySelector(".plots"));
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+reset(0, 0);
+</script>
+</body>
+</html>
