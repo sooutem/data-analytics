@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delivery Regression Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm teaching lab, exact numbers, no decoration
+   IDEA: a lab poster for one regression experiment, worked by hand then checked
+   PICTURE: the live scatter plot students click on, with the fitted line and residuals
+   COLOUR and TYPE: oxford blue band, white panels, magenta for the model, amber for new points; Red Hat
+   LAYOUT: plot beside model panel, then the hand calculation, sums of squares, residual table, four diagnostics */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--panel:light-dark(#fff,#0f1d3d);--ink:light-dark(#0b1f4b,#e6ebf7);--mute:light-dark(#53617f,#9aa7c4);--line:light-dark(#d5dbe8,#24365e);--band:#0b1f4b;--acc:light-dark(#e0115f,#ff4d8d);--pt:light-dark(#0b1f4b,#9fc2ff);--new:#f29d0b;--ok:light-dark(#127a4a,#46c98a);--warn:light-dark(#a85800,#f5a524);--bad:light-dark(#c0123f,#ff5d8a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;text-wrap:balance;margin:0}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:6px}h3{font-size:18px}
+.band{padding:clamp(24px,3.5vw,48px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.lede{color:var(--mute);max-width:70ch;margin:4px 0 18px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(14px,2vw,22px)}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{font-weight:700;color:var(--mute);font-size:13px}th:first-child,td:first-child{text-align:left}
+button,select,input{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 14px}
+button{cursor:pointer;font-weight:700}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+svg text{fill:var(--mute);font:12px "Red Hat Text",sans-serif}svg .ax{fill:var(--ink);font-weight:700;font-size:13px}svg .pl{fill:var(--ink);font-weight:700}svg .pl.ok{fill:var(--ok)}svg .pl.warn{fill:var(--warn)}
+svg .g{stroke:var(--line);stroke-width:1}svg .frame{fill:none;stroke:var(--line)}svg .ref{stroke:var(--mute);stroke-dasharray:4 4}
+svg .pt{fill:var(--pt);stroke:var(--panel);stroke-width:1.5}svg .nw{fill:var(--new);stroke:var(--ink);stroke-width:1.5}svg .fl{fill:none;stroke:var(--bad);stroke-width:2}
+svg .fit{fill:none;stroke:var(--acc);stroke-width:3}svg .mean{fill:none;stroke:var(--mute);stroke-width:1.5;stroke-dasharray:6 5}svg .smooth{fill:none;stroke:var(--bad);stroke-width:2}
+svg .sse{stroke:var(--acc);stroke-width:2}svg .ssr{stroke:var(--ok);stroke-width:2}svg .sst{stroke:var(--new);stroke-width:2}svg .cook{fill:none;stroke:var(--warn);stroke-width:1.5;stroke-dasharray:5 4}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}}
+</style></head><body>
+
+<style>
+.top{background:var(--band);color:#fff}.top h1{font-size:clamp(30px,4.4vw,48px);font-weight:800;max-width:22ch}
+.top p{color:#c9d3ec;max-width:72ch;margin:10px 0 0}
+.lab{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;margin-top:-34px}
+@media(max-width:880px){.lab{grid-template-columns:minmax(0,1fr)}}
+#main{cursor:crosshair}.mainfig{min-height:420px}
+.hint{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;font-size:14px;color:var(--mute);margin-top:8px}
+.key{display:inline-flex;align-items:center;gap:6px}.dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+.eq{font-family:"Red Hat Display",sans-serif;font-weight:800;font-size:clamp(26px,3vw,36px);color:var(--acc);line-height:1.1;margin:4px 0 10px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}.kpis div{border:1px solid var(--line);border-radius:10px;padding:8px 10px}.kpis b{display:block;font-size:22px;font-family:"Red Hat Display",sans-serif}.kpis span{font-size:13px;color:var(--mute)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#stale{display:none;background:color-mix(in srgb,var(--new) 18%,transparent);border:1px solid var(--new);border-radius:10px;padding:8px 12px;font-size:14px;margin-bottom:8px}
+.add{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.add input{width:6.5em}
+.dtab{max-height:300px;overflow:auto;margin-top:8px}.dtab button{min-height:32px;padding:2px 10px;font-size:13px}
+.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid var(--line)}
+.cl{display:block;font-weight:500;font-size:12px;color:var(--mute);white-space:normal;max-width:9em;margin-left:auto}th:first-child .cl{margin-left:0}
+.dsbar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.dsbar button{min-height:38px;padding:6px 12px;font-size:14px;font-weight:600}.dsbar button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}.dsnote{font-size:14px;margin:4px 0 6px;color:var(--mute)}
+.sample{font-size:13px;color:var(--mute);margin:8px 0 0}
+</style>
+<header class="band top"><div class="wrap" style="padding-bottom:30px">
+<h1>Delivery time vs distance, a least squares simulator</h1>
+<p>A food delivery shop in Ayer Keroh wants to know how delivery distance (x, km) affects delivery time (y, min). Click inside the plot to add a delivery, then press <b>Recalculate model</b> to refit the line and update every statistic and diagnostic plot below.</p>
+</div></header>
+
+<section class="band" style="padding-top:0"><div class="wrap lab">
+<div class="panel">
+  <div class="dsbar" id="dsbar" role="group" aria-label="Choose a data set"></div>
+  <p id="dsNote2" class="dsnote"></p>
+  <div class="fig mainfig"><svg id="main" role="img" aria-label="Scatter plot of delivery time against distance with fitted regression line"></svg></div>
+  <div class="hint">
+    <span class="key"><i class="dot" style="background:var(--pt)"></i>In model</span>
+    <span class="key"><i class="dot" style="background:var(--new)"></i>New, not yet fitted</span>
+    <span class="key"><i class="dot" style="background:var(--acc);border-radius:2px;height:4px"></i>Fitted line</span>
+    <label>Show <select id="segMode"><option value="sse">Residuals y − ŷ (SSE)</option><option value="ssr">ŷ − ȳ (SSR)</option><option value="sst">y − ȳ (SST)</option><option value="none">None</option></select></label>
+    <span id="hover">Point at the plot to read x and y</span>
+  </div>
+</div>
+<div class="panel">
+  <div id="stale"></div>
+  <div style="font-size:14px;color:var(--mute)">Fitted model</div>
+  <div class="eq" id="eq"></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="btns"><button class="primary" id="recalc">Recalculate model</button><button id="undo">Undo</button><button id="reset">Reset data</button></div>
+  <div class="add"><input id="ax" type="number" step="0.1" placeholder="x km" aria-label="Distance in km"><input id="ay" type="number" step="0.1" placeholder="y min" aria-label="Delivery time in minutes"><button id="addBtn">Add point</button></div>
+  <div class="dtab"><table><thead><tr><th>#</th><th>x (km)</th><th>y (min)</th><th>Status</th><th></th></tr></thead><tbody id="dbody"></tbody></table></div>
+  <p class="sample" id="dsNote"></p>
+</div>
+</div></section>
+
+<style>.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}.steps div{border-left:3px solid var(--acc);padding:4px 12px}.steps b{display:block;font-size:13px;color:var(--mute);font-weight:500}.steps code{font:600 15px "Red Hat Text",sans-serif;color:var(--ink)}</style>
+<section class="band"><div class="wrap">
+<h2>Step 1. Least squares estimates by hand</h2>
+<p class="lede">The statistical method finds b₀ and b₁ that minimise Σ(y − ŷ)². With one predictor this has a closed form from the sums below.</p>
+<div class="steps panel" id="steps"></div>
+</div></section>
+
+<style>
+.ss{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}@media(max-width:700px){.ss{grid-template-columns:minmax(0,1fr)}}
+.ss .panel b{font:800 clamp(26px,3vw,34px) "Red Hat Display",sans-serif;display:block}.ss .panel small{color:var(--mute);display:block}
+.split{display:flex;height:26px;border-radius:8px;overflow:hidden;margin:14px 0 4px;border:1px solid var(--line)}.split i{display:block;height:100%}
+.two{margin-top:14px}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Step 2. Partitioning the variation: SST = SSR + SSE</h2>
+<p class="lede">SST is total variation of delivery time around its mean. SSR is the part the line explains. SSE is what is left in the residuals.</p>
+<div class="ss" id="ssCards"></div>
+<div class="panel" style="margin-top:12px"><div id="splitTxt" style="font-size:14px"></div><div class="split" id="split"></div><p id="interp" style="font-size:14px;margin:10px 0 0"></p></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Step 3. Residuals for every delivery</h2>
+<p class="lede">h is leverage, r is the standardised residual e / (s√(1 − h)), D is Cook's distance. Values that need attention are coloured.</p>
+<div class="panel scroll"><table id="resid"></table></div>
+</div></section>
+
+<style>.diag{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}@media(max-width:820px){.diag{grid-template-columns:minmax(0,1fr)}}.diag .fig{min-height:300px}.diag p{font-size:14px;margin:8px 0 0}.verdict{font-weight:700}
+.overall{font-size:16px;margin-bottom:14px}.atag{display:inline-block;margin:6px 0 4px;font-size:13px;font-weight:700;color:var(--acc);border:1px solid var(--acc);border-radius:99px;padding:2px 10px}</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Step 4. Diagnostic plots</h2>
+<p class="lede">The four standard checks of the regression assumptions: linearity, normal errors, constant variance and no single delivery driving the fit. Numbers on the plots are delivery numbers. The red curve is a lowess smoother.</p>
+<div class="panel scroll" style="margin-bottom:14px"><h3>The assumptions and the plot that checks each one</h3><table class="stack"><thead><tr><th>Assumption</th><th>What it means</th><th>Plot that checks it</th><th>Good sign</th><th>Warning sign</th></tr></thead><tbody><tr><td style="white-space:normal;text-align:left;vertical-align:top">Linearity</td><td style="white-space:normal;text-align:left;vertical-align:top">The mean of y changes in a straight line with x: E(y) = β₀ + β₁x.</td><td style="white-space:normal;text-align:left;vertical-align:top">Residuals vs Fitted</td><td style="white-space:normal;text-align:left;vertical-align:top">Points scatter randomly around the 0 line and the red smoother stays flat.</td><td style="white-space:normal;text-align:left;vertical-align:top">A U shape or curve in the smoother, which means a straight line misses part of the pattern.</td></tr><tr><td style="white-space:normal;text-align:left;vertical-align:top">Normality</td><td style="white-space:normal;text-align:left;vertical-align:top">The errors ε follow a normal distribution with mean 0.</td><td style="white-space:normal;text-align:left;vertical-align:top">Normal Q-Q</td><td style="white-space:normal;text-align:left;vertical-align:top">Points lie close to the dashed line r = z.</td><td style="white-space:normal;text-align:left;vertical-align:top">Ends that bend away from the line (heavy tails, skew) or a single point far off it.</td></tr><tr><td style="white-space:normal;text-align:left;vertical-align:top">Equal variance (homoscedasticity)</td><td style="white-space:normal;text-align:left;vertical-align:top">The spread of the errors is the same, σ², at every distance.</td><td style="white-space:normal;text-align:left;vertical-align:top">Scale-Location, and the spread in Residuals vs Fitted</td><td style="white-space:normal;text-align:left;vertical-align:top">A level band of points with a flat red smoother.</td><td style="white-space:normal;text-align:left;vertical-align:top">A funnel: spread grows (or shrinks) as ŷ increases, so the smoother slopes.</td></tr><tr><td style="white-space:normal;text-align:left;vertical-align:top">No overly influential points</td><td style="white-space:normal;text-align:left;vertical-align:top">Not a model assumption, but the fit should not depend on one delivery.</td><td style="white-space:normal;text-align:left;vertical-align:top">Residuals vs Leverage</td><td style="white-space:normal;text-align:left;vertical-align:top">All points inside the dashed Cook's distance curve D = 0.5.</td><td style="white-space:normal;text-align:left;vertical-align:top">A point beyond D = 0.5 or 1, usually one with high leverage h and a large r.</td></tr></tbody></table></div>
+<div class="panel overall" id="overall"></div>
+<div class="diag">
+  <div class="panel"><h3>Residuals vs Fitted</h3><div class="atag">Tests: linearity</div><div class="fig"><svg id="d1"></svg></div><p id="v1"></p></div>
+  <div class="panel"><h3>Normal Q-Q</h3><div class="atag">Tests: normality of errors</div>
+<style>.qbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.qbar #qLbl{font-weight:700;flex:1 1 220px}.diag .qfig{min-height:330px}#qTxt{font-size:15px;margin:8px 0 14px;min-height:3em}
+.qdots{display:flex;gap:6px}.qdots i{width:10px;height:10px;border-radius:50%;background:var(--line)}.qdots i.on{background:var(--acc)}
+svg .gd{stroke:var(--mute);stroke-width:1;stroke-dasharray:3 4;opacity:.7}svg .gh{stroke:var(--new);stroke-width:2.5}svg .cdf{fill:none;stroke:var(--pt);stroke-width:2.5}</style>
+<div class="qbar"><button id="qPrev">Previous</button><span id="qLbl"></span><span class="qdots" id="qDots"></span><label>Follow rank <select id="qPick" aria-label="Rank to follow"></select></label><button id="qNext" class="primary">Next step</button></div>
+<div class="fig qfig"><svg id="qsvg" role="img" aria-label="Step by step construction of the normal scores"></svg></div>
+<p id="qTxt"></p>
+<p id="v2"></p></div>
+  <div class="panel"><h3>Scale-Location</h3><div class="atag">Tests: equal variance (homoscedasticity)</div><div class="fig"><svg id="d3"></svg></div><p id="v3"></p></div>
+  <div class="panel"><h3>Residuals vs Leverage</h3><div class="atag">Tests: no influential points</div><div class="fig"><svg id="d4"></svg></div><p id="v4"></p></div>
+</div>
+</div></section>
+
+<style>.pred{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.pred input{width:7em}#predOut{font-size:15px;margin-top:10px}#predOut b{font:800 26px "Red Hat Display",sans-serif;color:var(--acc)}</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Step 5. Predict a delivery</h2>
+<div class="panel"><div class="pred"><label for="px">Distance x₀ (km)</label><input id="px" type="number" step="0.1" value="9"></div><div id="predOut"></div></div>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const ORIG=[[2,18],[4,20],[5,27],[7,28],[8,35],[10,38],[12,47],[15,56],[17,62],[20,69]];
+const DS={orig:{name:"Ayer Keroh data",note:"The shop's 8 recorded deliveries plus 2 added sample points (17 km, 62 min and 20 km, 69 min).",data:ORIG},ok:{name:"All assumptions met",note:"Made-up example built to pass: a straight line plus small random noise. All four checks should pass.",data:[[1, 16], [2, 16], [3, 21], [4, 25.2], [5, 25.1], [6, 26.7], [8, 35.8], [9, 37.5], [10, 38.7], [12, 47.2], [13, 47.9], [15, 52.2], [17, 60.6], [19, 64.6], [21, 71.6]]},nonlin:{name:"Fails linearity",note:"Made-up example: time grows faster than distance (y rises with x\u00b2), as if long trips use slower roads. Look for the U shape in Residuals vs Fitted. The longest trip also flags as influential, because the straight line misses it.",data:[[1, 15.5], [2, 14.5], [3, 17.3], [4, 19.9], [5, 19.9], [6, 21.4], [8, 29.1], [9, 31.7], [10, 34.1], [12, 44.1], [13, 47.2], [15, 56.3], [17, 69.4], [19, 80.9], [21, 95.6]]},hetero:{name:"Fails equal variance",note:"Made-up example: long trips vary much more than short ones. Look for the funnel in Residuals vs Fitted and the rising line in Scale-Location. The widest points at the far end also flag as influential.",data:[[1, 13.8], [2, 14.5], [3, 20.5], [4, 19.2], [5, 27.6], [6, 23.8], [8, 38.5], [9, 33.5], [10, 45.5], [12, 38.9], [13, 54.2], [15, 45.8], [17, 69.3], [19, 59], [21, 82.3]]},skew:{name:"Fails normality",note:"Made-up example: most trips are on time but three hit traffic jams (+10 to +15 min), so the errors are right skewed. Look at how the Normal Q-Q points leave the line.",data:[[1, 13.6], [2, 29.6], [3, 19.4], [4, 22.6], [5, 24.6], [6, 28], [8, 33.3], [9, 52.2], [10, 39.3], [12, 44.3], [13, 47.5], [15, 53], [17, 69.6], [19, 64.4], [21, 69.6]]},infl:{name:"Fails influence check",note:"Made-up example: one 30 km delivery took only 50 min. It has high leverage and pulls the slope down. Look at Residuals vs Leverage, where it sits past the Cook's distance curves. That one point also bends the other three plots, so all four checks fail.",data:[[1, 16], [2, 16], [3, 21], [4, 25.2], [5, 25.1], [6, 26.7], [8, 35.8], [9, 37.5], [10, 38.7], [12, 47.2], [13, 47.9], [15, 52.2], [17, 60.6], [30, 50]]},multi:{name:"Fails several",note:"Made-up example: a curved trend and growing spread at the same time. Linearity, equal variance and the influence check all flag.",data:[[1, 16.5], [2, 14.9], [3, 20.6], [4, 16.7], [5, 26.4], [6, 20.1], [8, 38.1], [9, 28.3], [10, 48.1], [12, 40.3], [13, 66.2], [15, 56.2], [17, 96.2], [19, 83.1], [21, 132.9]]}};let cur='orig';
+let pts=ORIG.map(([x,y])=>({x,y,fresh:false})),hist=[],M=null,stale=false;
+const f=(v,d=3)=>Number.isFinite(v)?v.toFixed(d):'n/a';
+const fp=p=>!Number.isFinite(p)?'n/a':p<1e-4?'< 0.0001':p.toFixed(4);
+const lbl=v=>String(+v.toFixed(4));
+
+/* ---------- distributions ---------- */
+function lgamma(z){const c=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+ if(z<0.5)return Math.log(Math.PI/Math.sin(Math.PI*z))-lgamma(1-z);z-=1;let a=c[0];const t=z+7.5;for(let i=1;i<9;i++)a+=c[i]/(z+i);return 0.5*Math.log(2*Math.PI)+(z+0.5)*Math.log(t)-t+Math.log(a);}
+function betacf(a,b,x){const T=1e-30;let qab=a+b,qap=a+1,qam=a-1,c=1,d=1-qab*x/qap;if(Math.abs(d)<T)d=T;d=1/d;let h=d;
+ for(let m=1;m<=300;m++){const m2=2*m;let aa=m*(b-m)*x/((qam+m2)*(a+m2));d=1+aa*d;if(Math.abs(d)<T)d=T;c=1+aa/c;if(Math.abs(c)<T)c=T;d=1/d;h*=d*c;
+  aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));d=1+aa*d;if(Math.abs(d)<T)d=T;c=1+aa/c;if(Math.abs(c)<T)c=T;d=1/d;const del=d*c;h*=del;if(Math.abs(del-1)<3e-12)break;}return h;}
+function ibeta(x,a,b){if(x<=0)return 0;if(x>=1)return 1;const bt=Math.exp(lgamma(a+b)-lgamma(a)-lgamma(b)+a*Math.log(x)+b*Math.log(1-x));
+ return x<(a+1)/(a+b+2)?bt*betacf(a,b,x)/a:1-bt*betacf(b,a,1-x)/b;}
+const pT=(t,df)=>ibeta(df/(df+t*t),df/2,0.5);
+function tCrit(df){let lo=0,hi=1e3;for(let i=0;i<200;i++){const m=(lo+hi)/2;pT(m,df)>0.05?lo=m:hi=m;}return (lo+hi)/2;}
+function qnorm(p){const a=[-39.69683028665376,220.9460984245205,-275.9285104469687,138.357751867269,-30.66479806614716,2.506628277459239],b=[-54.47609879822406,161.5858368580409,-155.6989798598866,66.80131188771972,-13.28068155288572],c=[-0.007784894002430293,-0.3223964580411365,-2.400758277161838,-2.549732539343734,4.374664141464968,2.938163982698783],d=[0.007784695709041462,0.3224671290700398,2.445134137142996,3.754408661907416];
+ const pl=0.02425;let q,r;if(p<pl){q=Math.sqrt(-2*Math.log(p));return(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);}
+ if(p>1-pl){q=Math.sqrt(-2*Math.log(1-p));return-(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);}
+ q=p-0.5;r=q*q;return(((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);}
+const corr=(a,b)=>{const n=a.length,ma=a.reduce((s,v)=>s+v,0)/n,mb=b.reduce((s,v)=>s+v,0)/n;let sab=0,saa=0,sbb=0;for(let i=0;i<n;i++){sab+=(a[i]-ma)*(b[i]-mb);saa+=(a[i]-ma)**2;sbb+=(b[i]-mb)**2;}return sab/Math.sqrt(saa*sbb);};
+function lowess(xs,ys,fr=2/3){const o=xs.map((x,i)=>i).sort((a,b)=>xs[a]-xs[b]),X=o.map(i=>xs[i]),Y=o.map(i=>ys[i]),n=X.length,k=Math.min(n,Math.max(3,Math.ceil(fr*n)));
+ return X.map(x0=>{const d=X.map(x=>Math.abs(x-x0)),h=Math.max([...d].sort((a,b)=>a-b)[k-1],1e-9)*1.0001;let sw=0,sx=0,sy=0,sxx=0,sxy=0;
+  X.forEach((x,i)=>{const u=d[i]/h,w=u<1?(1-u**3)**3:0;sw+=w;sx+=w*x;sy+=w*Y[i];sxx+=w*x*x;sxy+=w*x*Y[i];});
+  const den=sw*sxx-sx*sx,b=Math.abs(den)<1e-12?0:(sw*sxy-sx*sy)/den;return[x0,(sy-b*sx)/sw+b*x0];});}
+
+/* ---------- model ---------- */
+function fit(P){const n=P.length;if(n<3)return null;const xs=P.map(p=>p.x),ys=P.map(p=>p.y);
+ const Sx=xs.reduce((s,v)=>s+v,0),Sy=ys.reduce((s,v)=>s+v,0),Sxx2=xs.reduce((s,v)=>s+v*v,0),Sxy2=xs.reduce((s,v,i)=>s+v*ys[i],0);
+ const xm=Sx/n,ym=Sy/n,Sxx=Sxx2-n*xm*xm,Sxy=Sxy2-n*xm*ym;if(Sxx<=1e-12)return null;
+ const b1=Sxy/Sxx,b0=ym-b1*xm,yh=xs.map(x=>b0+b1*x),e=ys.map((y,i)=>y-yh[i]);
+ const SST=ys.reduce((s,y)=>s+(y-ym)**2,0),SSE=e.reduce((s,v)=>s+v*v,0),SSR=yh.reduce((s,v)=>s+(v-ym)**2,0);
+ const df=n-2,MSE=SSE/df,s=Math.sqrt(MSE),seb1=s/Math.sqrt(Sxx),seb0=s*Math.sqrt(1/n+xm*xm/Sxx);
+ const t1=b1/seb1,t0=b0/seb0,p1=pT(Math.abs(t1),df),p0=pT(Math.abs(t0),df),tc=tCrit(df),F=SSR/MSE;
+ const h=xs.map(x=>1/n+(x-xm)**2/Sxx),r=e.map((v,i)=>v/(s*Math.sqrt(1-h[i]))),D=r.map((v,i)=>v*v/2*h[i]/(1-h[i]));
+ const pa=n<=10?3/8:0.5,ord=r.map((v,i)=>i).sort((i,j)=>r[i]-r[j]),rank=[],pp=[],z=[];ord.forEach((i,k)=>{rank[i]=k+1;pp[i]=(k+1-pa)/(n+1-2*pa);z[i]=qnorm(pp[i]);});
+ return{pa,ord,rank,pp,z,n,xs,ys,Sx,Sy,Sxx2,Sxy2,xm,ym,Sxx,Sxy,b0,b1,yh,e,SST,SSE,SSR,df,MSE,s,seb0,seb1,t0,t1,p0,p1,tc,F,pF:p1,R2:SSR/SST,aR2:1-(1-SSR/SST)*(n-1)/df,rr:Sxy/Math.sqrt(Sxx*SST),h,r,D};}
+
+/* ---------- chart drawing ---------- */
+function nice(lo,hi,k){if(hi-lo<1e-9){lo-=1;hi+=1;}const st0=(hi-lo)/k,mg=10**Math.floor(Math.log10(st0)),st=[1,2,2.5,5,10].map(m=>m*mg).find(v=>v>=st0*0.999);
+ const a=Math.floor(lo/st+1e-9)*st,b=Math.ceil(hi/st-1e-9)*st,t=[];for(let v=a;v<=b+st*1e-6;v+=st)t.push(+v.toFixed(10));return{a,b,t};}
+function chart(svg,o){const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;const sm=W<520,m={l:sm?40:52,r:14,t:12,b:sm?40:46};
+ const X=nice(o.xr[0],o.xr[1],sm?4:6),Y=nice(o.yr[0],o.yr[1],5),pw=W-m.l-m.r,ph=H-m.t-m.b;
+ const sx=v=>m.l+(v-X.a)/(X.b-X.a)*pw,sy=v=>m.t+ph-(v-Y.a)/(Y.b-Y.a)*ph;
+ svg._inv=(px,py)=>[X.a+(px-m.l)/pw*(X.b-X.a),Y.a+(m.t+ph-py)/ph*(Y.b-Y.a),px>=m.l&&px<=m.l+pw&&py>=m.t&&py<=m.t+ph];
+ const cid='clip'+svg.id;let s=`<defs><clipPath id="${cid}"><rect x="${m.l}" y="${m.t}" width="${pw}" height="${ph}"/></clipPath></defs>`;
+ s+=X.t.map(v=>`<line class="g" x1="${sx(v)}" x2="${sx(v)}" y1="${m.t}" y2="${m.t+ph}"/><text x="${sx(v)}" y="${m.t+ph+17}" text-anchor="middle">${lbl(v)}</text>`).join('');
+ s+=Y.t.map(v=>`<line class="g" y1="${sy(v)}" y2="${sy(v)}" x1="${m.l}" x2="${m.l+pw}"/><text x="${m.l-7}" y="${sy(v)+4}" text-anchor="end">${lbl(v)}</text>`).join('');
+ s+=`<rect class="frame" x="${m.l}" y="${m.t}" width="${pw}" height="${ph}"/><g clip-path="url(#${cid})">`;
+ (o.h||[]).forEach(v=>s+=`<line class="ref" x1="${m.l}" x2="${m.l+pw}" y1="${sy(v)}" y2="${sy(v)}"/>`);
+ (o.seg||[]).forEach(q=>s+=`<line class="${q.c}" x1="${sx(q.x1)}" y1="${sy(q.y1)}" x2="${sx(q.x2)}" y2="${sy(q.y2)}"/>`);
+ (o.lines||[]).forEach(q=>{const d=q.d.filter(([x,y])=>Number.isFinite(y));if(d.length>1)s+=`<polyline class="${q.c}" points="${d.map(([x,y])=>sx(x).toFixed(1)+','+sy(y).toFixed(1)).join(' ')}"/>`;});
+ s+='</g>';
+ (o.pts||[]).forEach(p=>{s+=`<circle class="${p.c}" cx="${sx(p.x)}" cy="${sy(p.y)}" r="${p.r||5}"/>`;if(p.lab)s+=`<text class="pl" x="${sx(p.x)+8}" y="${sy(p.y)-7}">${p.lab}</text>`;});
+ (o.badge||[]).forEach((t,k)=>s+=`<text class="${t.c||'pl'}" x="${m.l+10}" y="${m.t+20+k*17}">${t.t}</text>`);
+ (o.tx||[]).forEach(q=>{if(q.y>=Y.a&&q.y<=Y.b)s+=`<text class="${q.c||''}" x="${m.l+pw-4}" y="${sy(q.y)-4}" text-anchor="end">${q.t}</text>`;});
+ s+=`<text class="ax" x="${m.l+pw/2}" y="${H-5}" text-anchor="middle">${o.xl}</text><text class="ax" transform="translate(12,${m.t+ph/2}) rotate(-90)" text-anchor="middle">${o.yl}</text>`;
+ svg.innerHTML=s;}
+const R={};const ro=new ResizeObserver(es=>{for(const e of es)R[e.target.id]&&R[e.target.id]();});
+function reg(id,fn){R[id]=fn;ro.observe($(id));fn();}
+const range=(a,pad=0.08)=>{const lo=Math.min(...a),hi=Math.max(...a),d=(hi-lo)||1;return[lo-d*pad,hi+d*pad];};
+const top3=v=>v.map((x,i)=>[Math.abs(x),i]).sort((a,b)=>b[0]-a[0]).slice(0,3).map(z=>z[1]);
+
+/* ---------- main plot ---------- */
+function drawMain(){const svg=$('main'),xs=pts.map(p=>p.x),ys=pts.map(p=>p.y);
+ const xr=[0,Math.max(22,...xs.map(x=>x*1.08))],yr=[0,Math.max(80,...ys.map(y=>y*1.08))];
+ const o={xr,yr,xl:'Distance x (km)',yl:'Delivery time y (min)',lines:[],seg:[],pts:[]},mode=$('segMode').value;
+ if(M){o.lines.push({c:'fit',d:[[xr[0]-5,M.b0+M.b1*(xr[0]-5)],[xr[1]+5,M.b0+M.b1*(xr[1]+5)]]});
+  if(mode==='ssr'||mode==='sst')o.lines.push({c:'mean',d:[[xr[0]-5,M.ym],[xr[1]+5,M.ym]]});
+  M.xs.forEach((x,i)=>{const y=M.ys[i],yh=M.yh[i];
+   if(mode==='sse')o.seg.push({c:'sse',x1:x,y1:y,x2:x,y2:yh});
+   if(mode==='ssr')o.seg.push({c:'ssr',x1:x,y1:M.ym,x2:x,y2:yh});
+   if(mode==='sst')o.seg.push({c:'sst',x1:x,y1:M.ym,x2:x,y2:y});});}
+ pts.forEach((p,i)=>o.pts.push({x:p.x,y:p.y,c:p.fresh?'nw':'pt',r:p.fresh?7:6,lab:p.fresh?String(i+1):''}));
+ chart(svg,o);}
+$('main').addEventListener('click',ev=>{const r=$('main').getBoundingClientRect(),[x,y,inside]=$('main')._inv(ev.clientX-r.left,ev.clientY-r.top);
+ if(!inside||x<0||y<0)return;addPoint(+x.toFixed(1),+y.toFixed(1));});
+$('main').addEventListener('mousemove',ev=>{const r=$('main').getBoundingClientRect(),[x,y,inside]=$('main')._inv(ev.clientX-r.left,ev.clientY-r.top);
+ $('hover').textContent=inside?`x = ${x.toFixed(1)} km, y = ${y.toFixed(1)} min`:'Point at the plot to read x and y';});
+$('segMode').addEventListener('change',drawMain);
+
+/* ---------- data editing ---------- */
+const snap=()=>{hist.push(JSON.stringify(pts));if(hist.length>50)hist.shift();};
+function addPoint(x,y){if(!Number.isFinite(x)||!Number.isFinite(y))return;snap();pts.push({x,y,fresh:true});stale=true;renderData();}
+function renderData(){
+ $('dbody').innerHTML=pts.map((p,i)=>`<tr><td>${i+1}</td><td>${lbl(p.x)}</td><td>${lbl(p.y)}</td><td><span class="tag ${p.fresh?'warn':'ok'}">${p.fresh?'new':'in model'}</span></td><td><button data-del="${i}" aria-label="Remove delivery ${i+1}">Remove</button></td></tr>`).join('');
+ const nNew=pts.filter(p=>p.fresh).length;
+ $('stale').style.display=stale?'block':'none';
+ $('stale').textContent=stale?(nNew?`${nNew} new point${nNew>1?'s are':' is'} not in the model yet.`:'The data changed since the last fit.')+' Press Recalculate model to refit.':'';
+ $('undo').disabled=!hist.length;drawMain();}
+$('dbody').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;snap();pts.splice(+b.dataset.del,1);stale=true;renderData();});
+$('addBtn').addEventListener('click',()=>{addPoint(parseFloat($('ax').value),parseFloat($('ay').value));$('ax').value='';$('ay').value='';$('ax').focus();});
+$('undo').addEventListener('click',()=>{if(!hist.length)return;pts=JSON.parse(hist.pop());stale=true;renderData();});
+$('reset').addEventListener('click',()=>{snap();pts=DS[cur].data.map(([x,y])=>({x,y,fresh:false}));recalc();});
+$('recalc').addEventListener('click',recalc);
+$('px').addEventListener('input',renderPred);
+function recalc(){const m=fit(pts);if(!m){$('stale').style.display='block';$('stale').textContent='Need at least 3 points with different x values to fit a line.';return;}
+ pts.forEach(p=>p.fresh=false);M=m;stale=false;renderData();renderStats();}
+
+/* ---------- statistics ---------- */
+function renderStats(){const m=M;
+ $('eq').textContent=`ŷ = ${f(m.b0,3)} ${m.b1<0?'−':'+'} ${f(Math.abs(m.b1),3)}x`;
+ $('kpis').innerHTML=[[f(m.R2,4),'R²'],[f(m.rr,4),'Correlation r'],[f(m.s,3),'Std error s (min)'],[m.n,'Deliveries n'],[f(m.F,2),'F statistic'],[fp(m.p1),'p-value of slope']].map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('');
+ $('steps').innerHTML=[
+  ['n',`${m.n}`],['Σx',f(m.Sx,2)],['Σy',f(m.Sy,2)],['Σx²',f(m.Sxx2,2)],['Σxy',f(m.Sxy2,2)],
+  ['x̄ = Σx / n',`${f(m.Sx,2)} / ${m.n} = ${f(m.xm,4)}`],['ȳ = Σy / n',`${f(m.Sy,2)} / ${m.n} = ${f(m.ym,4)}`],
+  ['Sxx = Σx² − n x̄²',`${f(m.Sxx2,2)} − ${m.n}(${f(m.xm,4)})² = ${f(m.Sxx,4)}`],
+  ['Sxy = Σxy − n x̄ ȳ',`${f(m.Sxy2,2)} − ${m.n}(${f(m.xm,4)})(${f(m.ym,4)}) = ${f(m.Sxy,4)}`],
+  ['b₁ = Sxy / Sxx',`${f(m.Sxy,4)} / ${f(m.Sxx,4)} = ${f(m.b1,4)}`],
+  ['b₀ = ȳ − b₁ x̄',`${f(m.ym,4)} − ${f(m.b1,4)}(${f(m.xm,4)}) = ${f(m.b0,4)}`]
+ ].map(([k,v])=>`<div><b>${k}</b><code>${v}</code></div>`).join('');
+ $('ssCards').innerHTML=[['SST','Σ(y − ȳ)²',m.SST,'var(--new)',`df = ${m.n-1}`],['SSR','Σ(ŷ − ȳ)²',m.SSR,'var(--ok)','df = 1'],['SSE','Σ(y − ŷ)²',m.SSE,'var(--acc)',`df = ${m.df}`]]
+  .map(([k,fm,v,c,d])=>`<div class="panel" style="border-top:4px solid ${c}"><small>${k} = ${fm}</small><b>${f(v,3)}</b><small>${d}</small></div>`).join('');
+ const pr=100*m.SSR/m.SST;
+ $('splitTxt').innerHTML=`Check: SSR + SSE = ${f(m.SSR,3)} + ${f(m.SSE,3)} = <b>${f(m.SSR+m.SSE,3)}</b> = SST. R² = SSR / SST = <b>${f(m.R2,4)}</b>, so distance explains ${f(pr,1)}% of the variation in delivery time.`;
+ $('split').innerHTML=`<i style="width:${pr}%;background:var(--ok)" title="SSR"></i><i style="width:${100-pr}%;background:var(--acc)" title="SSE"></i>`;
+ $('interp').innerHTML=`Each extra kilometre adds about <b>${f(m.b1,2)} min</b> to delivery time. The slope is ${m.p1<0.05?'<span class="ok">significant</span>':'<span class="warn">not significant</span>'} at the 5% level (t = ${f(m.t1,2)}, p ${m.p1<1e-4?'< 0.0001':'= '+f(m.p1,4)}). The intercept ${f(m.b0,2)} min is the fixed time for preparation and dispatch at zero distance.`;
+ const hc=4/m.n,dc=4/m.n,tot=k=>m[k].reduce((s,v)=>s+v,0);
+ $('resid').innerHTML=`<tr><th>#<small class="cl">Delivery</small></th><th>x<small class="cl">Distance (km)</small></th><th>y<small class="cl">Actual time (min)</small></th><th>ŷ<small class="cl">Predicted time</small></th><th>e = y − ŷ<small class="cl">Residual</small></th><th>e²<small class="cl">Squared residual (SSE)</small></th><th>(y − ȳ)²<small class="cl">Total deviation² (SST)</small></th><th>(ŷ − ȳ)²<small class="cl">Explained deviation² (SSR)</small></th><th>h<small class="cl">Leverage</small></th><th>r<small class="cl">Standardised residual</small></th><th>Cook's D<small class="cl">Influence</small></th><th>z<small class="cl">Normal score for Q-Q</small></th></tr>`+
+  m.xs.map((x,i)=>`<tr><td>${i+1}</td><td>${lbl(x)}</td><td>${lbl(m.ys[i])}</td><td>${f(m.yh[i],3)}</td><td>${f(m.e[i],3)}</td><td>${f(m.e[i]**2,3)}</td><td>${f((m.ys[i]-m.ym)**2,3)}</td><td>${f((m.yh[i]-m.ym)**2,3)}</td>
+  <td class="${m.h[i]>hc?'warn':''}">${f(m.h[i],3)}</td><td class="${Math.abs(m.r[i])>2?'bad':''}">${f(m.r[i],3)}</td><td class="${m.D[i]>=0.5?'bad':m.D[i]>dc?'warn':''}">${f(m.D[i],3)}</td><td>${f(m.z[i],3)}</td></tr>`).join('')+
+  `<tr><td><b>Σ</b></td><td>${f(m.Sx,1)}</td><td>${f(m.Sy,1)}</td><td>${f(tot('yh'),3)}</td><td>${f(Math.abs(tot('e'))<1e-9?0:tot('e'),3)}</td><td><b>SSE ${f(m.SSE,3)}</b></td><td><b>SST ${f(m.SST,3)}</b></td><td><b>SSR ${f(m.SSR,3)}</b></td><td>${f(tot('h'),3)}</td><td></td><td></td><td></td></tr>
+  <tr><td colspan="12" style="text-align:left;color:var(--mute)">Flags: leverage h &gt; 2p/n = ${f(hc,3)}, |r| &gt; 2, Cook's D &gt; 4/n = ${f(dc,3)} (amber) or ≥ 0.5 (red). z is the normal score; step through the Normal Q-Q chart in Step 4 to see how it is computed.</td></tr>`;
+ renderDiag();renderPred();}
+
+/* ---------- diagnostics ---------- */
+function renderDiag(){const m=M,n=m.n,idx=m.xs.map((x,i)=>i);
+ const lab=(set,i)=>set.includes(i)?String(i+1):'';
+ const tR=top3(m.r),tD=top3(m.D);
+ // 1 residuals vs fitted
+ const lw1=lowess(m.yh,m.e),dev=Math.max(...lw1.map(p=>Math.abs(p[1])))/m.s;
+ reg('d1',()=>chart($('d1'),{xr:range(m.yh),yr:range([...m.e,0],0.15),xl:'Fitted values ŷ',yl:'Residuals e = y − ŷ',h:[0],lines:[{c:'smooth',d:lw1}],pts:idx.map(i=>({x:m.yh[i],y:m.e[i],c:'pt',lab:lab(tR,i)}))}));
+ const v1=dev<0.5?['ok','No clear pattern.']:dev<1?['warn','Mild curve.']:['bad','Curved pattern.'];
+ $('v1').innerHTML=`<span class="verdict ${v1[0]}">${v1[1]}</span> The smoother moves at most ${f(dev*m.s,2)} min (${f(dev,2)} s) from zero. ${dev<0.5?'Residuals scatter evenly around 0, so a straight line suits the data.':'Residuals follow a curve, so the relation may not be linear. Try a quadratic term or a transformation of x.'}`;
+ // 2 Q-Q
+ const a=m.pa,ord=m.ord,q=ord.map(i=>m.z[i]),rs=ord.map(i=>m.r[i]),pc=corr(q,rs);
+ const qr=range([...q,...rs]);
+ const tl=Math.max(2,Math.round(n*0.2)),dv=ord.map((i,k)=>m.r[i]-q[k]),L=dv.slice(0,tl).reduce((a,b)=>a+b,0)/tl,U=dv.slice(-tl).reduce((a,b)=>a+b,0)/tl,th=0.3;
+ const qt=Math.abs(L)<th&&Math.abs(U)<th&&pc>=0.95?['ok','Normal','points follow the straight line']:U>=th&&L<=-th?['warn','Heavy tails','both ends bend away from the line (S shape), so extreme residuals are more common than a normal curve predicts']:U<=-th&&L>=th?['warn','Light tails','both ends bend toward the centre, so the residuals are more bunched than a normal curve']:(L>0&&U>0)?['warn','Right skewed','the points curve upward (convex), so there is a long tail of large positive residuals']:(L<0&&U<0)?['warn','Left skewed','the points curve downward (concave), so there is a long tail of large negative residuals']:['ok','Roughly normal','points stay near the line apart from small wiggles'];
+ m.qt=qt;renderQS();
+ const v2=pc>=0.95?['ok','Approximately normal.']:pc>=0.9?['warn','Some departure from normal.']:['bad','Not normal.'];
+ const out=idx.filter(i=>Math.abs(m.r[i])>2).map(i=>i+1);
+ $('v2').innerHTML=`<span class="verdict ${v2[0]}">${v2[1]}</span> Q-Q type: <b class="${qt[0]}">${qt[1]}</b>, ${qt[2]}. Q-Q correlation = ${f(pc,4)} (rule of thumb: 0.95 or more looks normal). ${pc>=0.95?'Points sit close to the dashed line.':'Points bend away from the dashed line, especially in the tails.'} ${out.length?`Delivery ${out.join(', ')} has |r| &gt; 2, a possible outlier.`:'No standardised residual is beyond ±2.'}`;
+ // 3 scale-location
+ const sq=m.r.map(v=>Math.sqrt(Math.abs(v))),lw3=lowess(m.yh,sq),cs=corr(m.yh,sq);
+ reg('d3',()=>chart($('d3'),{xr:range(m.yh),yr:[0,Math.max(1.6,...sq)*1.1],xl:'Fitted values ŷ',yl:'√|r| (standardised residuals)',lines:[{c:'smooth',d:lw3}],pts:idx.map(i=>({x:m.yh[i],y:sq[i],c:'pt',lab:lab(tR,i)}))}));
+ const v3=Math.abs(cs)<0.4?['ok','Constant variance.']:cs>0?['warn','Spread grows with ŷ.']:['warn','Spread shrinks with ŷ.'];
+ $('v3').innerHTML=`<span class="verdict ${v3[0]}">${v3[1]}</span> Correlation between ŷ and √|r| = ${f(cs,3)}. ${Math.abs(cs)<0.4?'The band of points stays level, so the homoscedasticity assumption holds.':'A trend in the red line suggests heteroscedasticity (a funnel shape). A log transform of y or weighted least squares may help.'}`;
+ // 4 leverage
+ const hm=Math.max(...m.h)*1.15,lim=Math.max(2.5,...m.r.map(Math.abs))*1.15,hs=Array.from({length:80},(_,k)=>0.001+(hm*1.2)*k/79),ck=D=>hs.map(h=>[h,Math.sqrt(D*2*(1-h)/h)]),ckn=D=>hs.map(h=>[h,-Math.sqrt(D*2*(1-h)/h)]);
+ reg('d4',()=>chart($('d4'),{xr:[0,hm],yr:[-lim,lim],xl:'Leverage h',yl:'Standardised residuals r',h:[0],lines:[{c:'cook',d:ck(0.5)},{c:'cook',d:ckn(0.5)},{c:'cook',d:ck(1)},{c:'cook',d:ckn(1)},{c:'smooth',d:lowess(m.h,m.r)}],
+  tx:[{y:Math.sqrt(0.5*2*(1-hm)/hm),t:'D = 0.5',c:'warn'},{y:Math.sqrt(2*(1-hm)/hm),t:'D = 1',c:'warn'}],pts:idx.map(i=>({x:m.h[i],y:m.r[i],c:'pt',lab:lab(tD,i)}))}));
+ const hiL=idx.filter(i=>m.h[i]>4/n).map(i=>i+1),hiD=idx.filter(i=>m.D[i]>4/n).map(i=>i+1),big=idx.filter(i=>m.D[i]>=0.5).map(i=>i+1),mx=tD[0];
+ const v4=big.length?['bad','Influential point.']:hiD.length?['warn','Watch some points.']:['ok','No influential points.'];
+ $('v4').innerHTML=`<span class="verdict ${v4[0]}">${v4[1]}</span> Largest Cook's distance is ${f(m.D[mx],3)} at delivery ${mx+1}. ${big.length?`Delivery ${big.join(', ')} is past the 0.5 contour and pulls the line noticeably.`:'No point crosses the dashed 0.5 contour.'} ${hiL.length?`High leverage (h &gt; ${f(4/n,3)}): delivery ${hiL.join(', ')}, because its distance is far from x̄.`:''} ${hiD.length&&!big.length?`D &gt; 4/n for delivery ${hiD.join(', ')}; refit without it to see how much the slope changes.`:''}`;
+ const bad=[v1,v2,v3,v4].filter(v=>v[0]!=='ok').length;
+ $('overall').innerHTML=bad===0?`<b class="ok">All four checks pass.</b> With n = ${n}, the linear model ŷ = ${f(m.b0,3)} + ${f(m.b1,3)}x meets the regression assumptions and can be used for prediction within ${lbl(Math.min(...m.xs))} to ${lbl(Math.max(...m.xs))} km.`:
+  `<b class="warn">${bad} of 4 checks need attention.</b> Read the notes under each plot. With small n, one point can change these verdicts, so treat them as guides, not formal tests.`;}
+
+
+/* ---------- Q-Q step by step ---------- */
+let qStep=4;
+const erf=x=>{const t=1/(1+0.3275911*Math.abs(x)),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return x>=0?y:-y;};
+const Phi=z=>0.5*(1+erf(z/Math.SQRT2));
+const QS=['Residuals in delivery order','Sort r and give ranks','Rank to probability p','Look up z on the normal curve','Plot r against z'];
+function drawQS(){const m=M;if(!m)return;const n=m.n,ord=m.ord,a=m.pa,k=Math.min(+$('qPick').value||1,n),hi=ord[k-1],few=n<=14;
+ $('qLbl').textContent=`Step ${qStep+1} of 5: ${QS[qStep]}`;$('qDots').innerHTML=QS.map((_,i)=>`<i class="${i===qStep?'on':''}"></i>`).join('');
+ $('qPrev').disabled=qStep===0;$('qNext').disabled=qStep===4;
+ const rr=range(m.r,0.15),zz=[Math.min(-2.6,...m.z)-0.2,Math.max(2.6,...m.z)+0.2],o={pts:[],seg:[],lines:[],h:[]};let t='';
+ const ri=m.r[hi];
+ if(qStep===0){Object.assign(o,{xr:[0.5,n+0.5],yr:rr,xl:'Delivery #',yl:'Standardised residual r',h:[0]});
+  m.r.forEach((v,i)=>o.pts.push({x:i+1,y:v,c:i===hi?'nw':'pt',r:i===hi?7:5,lab:i===hi||few?String(i+1):''}));
+  t=`Start with the standardised residuals r from the Step 3 table, in delivery order. We will follow delivery ${hi+1}, with r = ${f(ri,3)} (amber).`;}
+ if(qStep===1){Object.assign(o,{xr:[0.5,n+0.5],yr:rr,xl:'Rank i (smallest r = 1)',yl:'Sorted r',h:[0]});
+  o.lines.push({c:'mean',d:ord.map((i,j)=>[j+1,m.r[i]])});
+  ord.forEach((i,j)=>o.pts.push({x:j+1,y:m.r[i],c:i===hi?'nw':'pt',r:i===hi?7:5,lab:i===hi||few?'#'+(i+1):''}));
+  t=`Sort r from smallest to largest. Delivery ${hi+1} (r = ${f(ri,3)}) is number ${k} in this order, so its rank is i = ${k}. Labels show the delivery number.`;}
+ if(qStep===2){Object.assign(o,{xr:[0.5,n+0.5],yr:[0,1],xl:'Rank i',yl:'Cumulative probability p'});
+  o.seg.push({c:'gh',x1:k,y1:0,x2:k,y2:m.pp[hi]},{c:'gh',x1:0,y1:m.pp[hi],x2:k,y2:m.pp[hi]});
+  ord.forEach((i,j)=>o.pts.push({x:j+1,y:m.pp[i],c:i===hi?'nw':'pt',r:i===hi?7:5,lab:i===hi?'p = '+f(m.pp[i],4):''}));
+  t=`Each rank becomes a probability with p = (i − a) / (n + 1 − 2a), where a = ${n<=10?'3/8':'1/2'} because n = ${n}. For rank ${k}: p = (${k} − ${f(a,3)}) / ${f(n+1-2*a,3)} = ${f(m.pp[hi],4)}. The probabilities are evenly spaced between 0 and 1.`;}
+ if(qStep===3){Object.assign(o,{xr:zz,yr:[0,1],xl:'z (standard normal)',yl:'Φ(z) = area to the left of z'});
+  const zs=Array.from({length:121},(_,j)=>zz[0]+(zz[1]-zz[0])*j/120);o.lines.push({c:'cdf',d:zs.map(z=>[z,Phi(z)])});
+  ord.forEach(i=>{if(i!==hi)o.seg.push({c:'gd',x1:zz[0]-1,y1:m.pp[i],x2:m.z[i],y2:m.pp[i]},{c:'gd',x1:m.z[i],y1:m.pp[i],x2:m.z[i],y2:0});});
+  o.seg.push({c:'gh',x1:zz[0]-1,y1:m.pp[hi],x2:m.z[hi],y2:m.pp[hi]},{c:'gh',x1:m.z[hi],y1:m.pp[hi],x2:m.z[hi],y2:0});
+  ord.forEach(i=>o.pts.push({x:m.z[i],y:m.pp[i],c:i===hi?'nw':'pt',r:i===hi?7:4,lab:''}));
+  o.badge=[{t:`Rank ${k}: p = ${f(m.pp[hi],4)}  →  z = ${f(m.z[hi],3)}`,c:'pl'}];
+  t=`The solid curve is the standard normal CDF Φ(z), the same numbers as a z table. Read across from p = ${f(m.pp[hi],4)} to the curve, then down to the z axis: z = Φ⁻¹(${f(m.pp[hi],4)}) = ${f(m.z[hi],3)}. The dotted lines do the same for every rank.`;}
+ if(qStep===4){const zr=range([...m.z,...m.r],0.1);Object.assign(o,{xr:range(m.z,0.12),yr:range(m.r,0.15),xl:'Theoretical quantiles z',yl:'Standardised residuals r'});
+  o.lines.push({c:'mean',d:[[zr[0]-1,zr[0]-1],[zr[1]+1,zr[1]+1]]});
+  o.seg.push({c:'gh',x1:m.z[hi],y1:m.z[hi],x2:m.z[hi],y2:ri});
+  o.badge=[{t:'Q-Q type: '+m.qt[1],c:'pl '+m.qt[0]},{t:'Dashed line: r = z (perfect normal)',c:''}];
+  ord.forEach(i=>o.pts.push({x:m.z[i],y:m.r[i],c:i===hi?'nw':'pt',r:i===hi?7:5,lab:i===hi||few?String(i+1):''}));
+  t=`Pair each sorted r with its z and plot them. Delivery ${hi+1} sits at (z, r) = (${f(m.z[hi],3)}, ${f(ri,3)}). The amber gap r − z = ${f(ri-m.z[hi],3)} is how far it is from the dashed line r = z. Normal residuals keep all gaps small.`;}
+ chart($('qsvg'),o);$('qTxt').textContent=t;}
+function renderQS(){const n=M.n,old=+$('qPick').value||1;$('qPick').innerHTML=Array.from({length:n},(_,j)=>`<option value="${j+1}">${j+1} (delivery ${M.ord[j]+1})</option>`).join('');$('qPick').value=String(Math.min(old,n));reg('qsvg',drawQS);}
+$('qPrev').addEventListener('click',()=>{qStep=Math.max(0,qStep-1);drawQS();});
+$('qNext').addEventListener('click',()=>{qStep=Math.min(4,qStep+1);drawQS();});
+$('qPick').addEventListener('change',drawQS);
+
+/* ---------- prediction ---------- */
+function renderPred(){if(!M)return;const m=M,x0=parseFloat($('px').value);if(!Number.isFinite(x0)){$('predOut').textContent='Enter a distance.';return;}
+ const y0=m.b0+m.b1*x0,sem=m.s*Math.sqrt(1/m.n+(x0-m.xm)**2/m.Sxx),sep=m.s*Math.sqrt(1+1/m.n+(x0-m.xm)**2/m.Sxx),ex=x0<Math.min(...m.xs)||x0>Math.max(...m.xs);
+ $('predOut').innerHTML=`<b>${f(y0,2)} min</b> predicted for ${lbl(x0)} km.<br>95% confidence interval for the mean time: ${f(y0-m.tc*sem,2)} to ${f(y0+m.tc*sem,2)} min.<br>95% prediction interval for one delivery: ${f(y0-m.tc*sep,2)} to ${f(y0+m.tc*sep,2)} min.${ex?'<br><span class="warn">This distance is outside the observed range, so the prediction is an extrapolation.</span>':''}`;}
+
+
+function renderDS(){$('dsbar').innerHTML=Object.entries(DS).map(([k,d])=>`<button data-ds="${k}" aria-pressed="${k===cur}">${d.name}</button>`).join('');
+ $('dsNote2').textContent=DS[cur].note;$('dsNote').textContent=cur==='orig'?'Deliveries 9 and 10 are added sample points that follow the trend of the first eight.':'This data set is a made-up teaching example. Switch back to "Ayer Keroh data" for the shop\'s deliveries.';}
+$('dsbar').addEventListener('click',e=>{const b=e.target.closest('[data-ds]');if(!b||b.dataset.ds===cur)return;snap();cur=b.dataset.ds;pts=DS[cur].data.map(([x,y])=>({x,y,fresh:false}));renderDS();recalc();});
+renderDS();
+reg('main',drawMain);recalc();
+}
+</script>
+</body></html>
