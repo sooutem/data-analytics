@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K-means step simulator</title>
+<meta name="claude:search" content="An interactive k-means clustering simulator with 20 data points. Click the plot to place initial centroids, then step through the algorithm one dot at a time: arrows and distances to every centroid, recolouring to the nearest, and recomputing centroids with the old ones faded. A Step over button jumps straight to the centroid update, like a classroom teaching aid for unsupervised learning.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a clear lab demonstration, calm and exact, numbers always shown.
+   IDEA: a lab bench instrument: everything on one screen, no scrolling while teaching.
+   PICTURE: the live scatter plot itself, as tall as the screen, with arrows, distances and centroid trails.
+   COLOUR and TYPE: oxford blue bar, white panels, magenta for the active result; Red Hat Display + Text.
+   LAYOUT: one slim toolbar, then plot left at full height and a dense panel right; stacks and scrolls under 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--panel:light-dark(#ffffff,#0f1d42);--ink:light-dark(#0b1f4b,#e8edf8);--mute:light-dark(#5a6684,#9aa7c7);--line:light-dark(#d6dceb,#24345f);--grid:light-dark(#e7ebf4,#17264d);--band:#0b1f4b;--acc:#e0115f;--halo:light-dark(#ffffff,#0f1d42)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Red Hat Text",system-ui,sans-serif;overflow-x:clip;display:grid;grid-template-rows:auto minmax(0,1fr)}
+header{background:light-dark(var(--band),#040a1c);color:#fff;padding:8px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+h1{font:700 19px/1.1 "Red Hat Display",sans-serif;margin:0 6px 0 0;white-space:nowrap}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1}
+.sep{width:1px;height:24px;background:#2c3f72;margin:0 4px}
+button,select{font:500 14px "Red Hat Text",sans-serif;min-height:36px;padding:0 12px;border-radius:8px;border:1px solid #2c3f72;background:#132a5e;color:#fff;cursor:pointer;white-space:nowrap}
+button:hover:not(:disabled){border-color:#fff}
+button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.pri{background:var(--acc);border-color:var(--acc);font-weight:700;min-width:84px}
+button.sec{background:#fff;border-color:#fff;color:var(--band);font-weight:700}
+.keys{font-size:13px;color:#b8c4e4;margin-left:auto}
+kbd{font:12px "Red Hat Text",sans-serif;border:1px solid #3a4f86;border-radius:4px;padding:0 4px}
+main{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;padding:10px;min-height:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.figwrap{height:100%;aspect-ratio:1/1;max-width:62vw;padding:4px}
+.fig{position:relative;width:100%;height:100%}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation;user-select:none}
+.fig.placing svg{cursor:crosshair}
+.side{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px;align-content:start;overflow:auto;min-height:0}
+.stat{padding:12px 14px}
+.stat h2{font:700 19px/1.2 "Red Hat Display",sans-serif;margin:0 0 2px}
+.stat p{margin:0 0 8px}
+.small{font-size:13px;color:var(--mute)}
+ol.stages{list-style:none;margin:0;padding:0;display:grid;gap:2px;counter-reset:s;font-size:14px}
+ol.stages li{counter-increment:s;padding:3px 8px 3px 32px;position:relative;border-radius:6px;color:var(--mute)}
+ol.stages li::before{content:counter(s);position:absolute;left:6px;top:4px;width:19px;height:19px;border-radius:50%;border:1.5px solid currentColor;display:grid;place-items:center;font-size:12px;font-weight:700}
+ol.stages li.on{background:light-dark(#fde7ef,#3a0f26);color:var(--ink);font-weight:500}
+ol.stages li.on::before{background:var(--acc);border-color:var(--acc);color:#fff}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:500}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.best td{font-weight:700}
+.chip{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.f{display:block;font-size:12px;color:var(--mute);font-weight:400;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.kpis div{border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+.kpis b{display:block;font:700 19px/1.1 "Red Hat Display",sans-serif;font-variant-numeric:tabular-nums}
+.kpis span{font-size:12px;color:var(--mute)}
+.logc{grid-column:1/-1;max-height:42vh;overflow:auto}
+.lh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-bottom:6px}.lh h2{margin:0}
+button.lg{margin-left:auto;min-height:30px;font-size:13px;background:var(--panel);color:var(--ink);border-color:var(--line)}
+.run{border-top:1px solid var(--line);padding:6px 0;font-size:14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px}
+.run b{white-space:nowrap}.run .best{color:var(--acc)}
+.its{display:flex;flex-wrap:wrap;gap:4px 6px;font-variant-numeric:tabular-nums}
+.its span{border:1px solid var(--line);border-radius:6px;padding:0 6px;white-space:nowrap}.its span.fin{border-color:var(--ink);font-weight:700}
+.msg{color:var(--acc);font-weight:500;margin:0 0 8px}.msg:empty{display:none}
+@media(max-width:900px),(max-height:520px){html,body{height:auto}body{display:block}main{grid-template-columns:minmax(0,1fr)}.figwrap{height:auto;width:100%;max-width:none}.fig{aspect-ratio:1/1;height:auto}.keys{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>K-means, one dot at a time</h1>
+  <div class="tools">
+    <button class="pri" id="bStep" title="Space or right arrow">Step</button>
+    <button class="sec" id="bOver" title="Shift + right arrow">Step over</button>
+    <button id="bBack" title="Left arrow">Back</button>
+    <button id="bPlay" title="P">Play</button>
+    <select id="spd" aria-label="Play speed"><option value="700">Speed 1×</option><option value="150">Speed 4×</option><option value="60">Speed 10×</option><option value="25" selected>Speed 25×</option><option value="10">Speed 70×</option><option value="10:4">Speed 250×</option><option value="10:20">Speed max</option></select>
+    <span class="sep"></span>
+    <select id="kSel" aria-label="K, number of clusters" title="K, the number of clusters"><option value="2">K = 2</option><option value="3" selected>K = 3</option><option value="4">K = 4</option><option value="5">K = 5</option><option value="6">K = 6</option></select>
+    <button id="bRand">Random centroids</button>
+    <button id="bRestart" title="Remove the initial centroids and place new ones on the same 20 points">Clear centroids</button>
+    <span class="sep"></span>
+    <select id="dSel" aria-label="Data shape"><option value="blobs">Three groups</option><option value="random">Scattered</option></select>
+    <button id="bData">New 20 points</button>
+    <span class="sep"></span>
+    <button id="zOut" title="Zoom out (or scroll on the plot)">Zoom out</button>
+    <button id="zIn" title="Zoom in">Zoom in</button>
+    <span class="keys"><kbd>Space</kbd> step · <kbd>Shift</kbd>+<kbd>→</kbd> step over · <kbd>←</kbd> back · <kbd>P</kbd> play · <kbd>−</kbd>/<kbd>+</kbd> zoom</span>
+  </div>
+</header>
+<main>
+  <div class="card figwrap"><div class="fig placing" id="fig"><svg id="plot" role="img" aria-label="Scatter plot of 20 data points and k-means centroids"></svg></div></div>
+  <div class="side">
+    <div class="card stat">
+      <h2 id="head">Place your initial centroids</h2>
+      <p id="desc"></p>
+      <p class="msg" id="msg"></p>
+      <ol class="stages" id="stages">
+        <li data-s="measure">Measure distance from the dot to every centroid</li>
+        <li data-s="assign">Recolour the dot to its nearest centroid</li>
+        <li data-s="next">Move on to the next dot and repeat</li>
+        <li data-s="update">After all 20 dots, move each centroid to the mean of its dots</li>
+        <li data-s="repeat">Repeat with the new centroids until nothing changes</li>
+      </ol>
+      <div class="kpis"><div><b id="kIter">0</b><span>Iteration</span></div><div><b id="kChg">0</b><span>Dots changed</span></div><div><b id="kSse">n/a</b><span>WCSS</span></div></div>
+    </div>
+    <div class="card stat" id="tblCard"><div id="tbl"></div></div>
+    <div class="card stat logc"><div class="lh"><h2>Run log</h2><span class="small">Same 20 points each run. Clear centroids, place new centroids, and run again to compare WCSS (within-cluster sum of squares).</span><button id="bLog" class="lg">Clear log</button></div><div id="log"></div></div>
+  </div>
+</main>
+<script>
+{
+const N=20,KK=()=>+$('kSel').value,ZOOMS=[5,7.5,10,15,25];let zi=0;
+const COL=['#e0115f','#1f6fd1','#0f9d74','#e8820c','#7b4ad6','#0aa5c2'];
+const svg=document.getElementById('plot'),fig=document.getElementById('fig');
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const r1=v=>Math.round(v*10)/10;
+const f2=v=>v.toFixed(2);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const gauss=()=>{let u=0;while(!u)u=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*Math.random())};
+const dist=(p,c)=>Math.hypot(p.x-c.x,p.y-c.y);
+const copy=o=>JSON.parse(JSON.stringify(o));
+
+function makeData(kind){
+  const pts=[];
+  if(kind==='random'){for(let i=0;i<N;i++)pts.push({x:r1(rnd(.5,9.5)),y:r1(rnd(.5,9.5))})}
+  else{
+    let cs=[],tries=0;
+    while(cs.length<3&&tries++<500){const c={x:rnd(2,8),y:rnd(2,8)};if(cs.every(d=>dist(d,c)>3.4))cs.push(c)}
+    if(cs.length<3)cs=[{x:2.5,y:7},{x:7.5,y:7.5},{x:5,y:2.5}];
+    for(let i=0;i<N;i++){const c=cs[i%3];pts.push({x:r1(clamp(c.x+gauss()*.9,.3,9.7)),y:r1(clamp(c.y+gauss()*.9,.3,9.7))})}
+    for(let i=N-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pts[i],pts[j]]=[pts[j],pts[i]]}
+  }
+  return pts.map(p=>({...p,c:-1}));
+}
+
+let S={pts:makeData('blobs'),cents:[],init:[],ghosts:[],mode:'place',i:0,iter:0,changed:0};
+let hist=[],anim=null,timer=null,geo=null;
+
+function nearest(p){let b=0,bd=Infinity;S.cents.forEach((c,k)=>{const d=dist(p,c);if(d<bd){bd=d;b=k}});return b}
+function sse(){return S.pts.reduce((s,p)=>p.c<0?s:s+dist(p,S.cents[p.c])**2,0)}
+function cost(){return sse()}
+let runs=[],prevInit=[];
+
+function advance(){
+  const m=S.mode;
+  if(m==='place'){S.init=copy(S.cents);runs.push({init:copy(S.cents),iters:[],done:false});S.run=runs.length-1;S.iter=1;S.i=0;S.changed=0;S.ghosts=[];S.pts.forEach(p=>p.c=-1);S.mode='measure'}
+  else if(m==='measure'){const p=S.pts[S.i],k=nearest(p);if(p.c!==k)S.changed++;p.c=k;S.mode='assign'}
+  else if(m==='assign'){if(S.i<N-1){S.i++;S.mode='measure'}else update()}
+  else if(m==='update'){S.iter++;S.i=0;S.changed=0;S.mode='measure'}
+}
+function update(){
+  if(S.changed===0){S.mode='converged';const r=runs[S.run];if(r){r.iters[S.iter-1]=cost();r.iters.length=S.iter;r.done=true}return}
+  const old=copy(S.cents);
+  S.cents=S.cents.map((c,k)=>{const m=S.pts.filter(p=>p.c===k);return m.length?{x:m.reduce((s,p)=>s+p.x,0)/m.length,y:m.reduce((s,p)=>s+p.y,0)/m.length}:{...c}});
+  S.ghosts.push(old);S.mode='update';{const r=runs[S.run];if(r){r.iters[S.iter-1]=cost();r.iters.length=S.iter;r.done=false}}
+  if(!reduce){anim={from:old,t0:performance.now()};requestAnimationFrame(tick)}
+}
+function tick(now){if(!anim)return;const t=Math.min(1,(now-anim.t0)/650);anim.t=t;draw();if(t<1)requestAnimationFrame(tick);else{anim=null;draw()}}
+
+function canGo(){return S.mode!=='converged'&&!(S.mode==='place'&&S.cents.length!==KK())}
+function step(){if(!canGo()){nudge();return}hist.push(copy(S));if(hist.length>3000)hist.shift();advance();render()}
+function stepOver(){if(!canGo()){nudge();return}hist.push(copy(S));do advance();while(S.mode==='measure'||S.mode==='assign');render()}
+function back(){if(!hist.length)return;stop();anim=null;S=hist.pop();
+  const r=runs[S.run];if(S.mode==='place'){while(runs.length&&!runs[runs.length-1].iters.length)runs.pop()}
+  else if(r){r.iters.length=Math.min(r.iters.length,S.mode==='update'||S.mode==='converged'?S.iter:S.iter-1);r.done=S.mode==='converged'}
+  render()}
+function nudge(){$('msg').textContent=S.mode==='converged'?'Converged: the centroids have stopped moving. Use Clear centroids to try new initial centroids.':`K = ${KK()}: place exactly ${KK()} centroids before stepping (${S.cents.length} placed).`}
+function stop(){if(timer){clearInterval(timer);timer=null}$('bPlay').textContent='Play'}
+function play(){if(timer){stop();return}if(!canGo()){nudge();return}$('bPlay').textContent='Pause';const [ms,n=1]=$('spd').value.split(':').map(Number);timer=setInterval(()=>{for(let j=0;j<n;j++){if(!canGo()){stop();render();return}step()}},ms)}
+$('spd').onchange=()=>{if(timer){stop();play()}};
+function toPlace(cents){if(cents.length>=2&&cents.length<=6)$('kSel').value=cents.length;stop();anim=null;hist=[];S.cents=cents;S.ghosts=[];S.mode='place';S.iter=0;S.i=0;S.changed=0;S.pts.forEach(p=>p.c=-1);render()}
+
+function shownCents(){
+  if(!anim||anim.t===undefined)return anim?anim.from:S.cents;
+  const e=1-(1-anim.t)**3;return S.cents.map((c,k)=>({x:anim.from[k].x+(c.x-anim.from[k].x)*e,y:anim.from[k].y+(c.y-anim.from[k].y)*e}));
+}
+function solid(j){const m=S.mode;if(m==='update'||m==='converged')return true;if(m==='measure')return j<S.i;if(m==='assign')return j<=S.i;return false}
+
+function draw(){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const small=W<420,pad=small?26:36,size=Math.min(W,H)-pad*1.6,ox=(W-size)/2+pad*.3,oy=(H-size)/2-pad*.3;
+  const vh=ZOOMS[zi],lo=5-vh,span=2*vh,X=x=>ox+(x-lo)/span*size,Y=y=>oy+(1-(y-lo)/span)*size;geo={X,Y,size,ox,oy,lo,span};
+  const gs=span<=10?1:span<=20?2:5,ls=span<=10?(small?5:2):span<=20?(small?10:4):span<=30?(small?10:5):10;
+  const R=small?8:11,fs=small?9:11;let h='';
+  h+='<defs>'+COL.concat(['var(--mute)']).map((c,k)=>`<marker id="ah${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join('')+'</defs>';
+  h+=`<rect x="${ox}" y="${oy}" width="${size}" height="${size}" fill="var(--panel)" stroke="var(--line)"/>`;
+  h+=`<defs><clipPath id="clip"><rect x="${ox}" y="${oy}" width="${size}" height="${size}"/></clipPath></defs>`;
+  for(let g=Math.ceil(lo/gs)*gs;g<=lo+span+1e-9;g+=gs)h+=`<line x1="${X(g)}" x2="${X(g)}" y1="${oy}" y2="${oy+size}" stroke="var(--grid)"/><line y1="${Y(g)}" y2="${Y(g)}" x1="${ox}" x2="${ox+size}" stroke="var(--grid)"/>`;
+  if(span>10)h+=`<rect x="${X(0)}" y="${Y(10)}" width="${X(10)-X(0)}" height="${Y(0)-Y(10)}" fill="none" stroke="var(--mute)" stroke-dasharray="3 4" opacity=".5"/><line x1="${X(0)}" x2="${X(0)}" y1="${oy}" y2="${oy+size}" stroke="var(--mute)" opacity=".6"/><line y1="${Y(0)}" y2="${Y(0)}" x1="${ox}" x2="${ox+size}" stroke="var(--mute)" opacity=".6"/>`;
+  for(let g=Math.ceil(lo/ls)*ls;g<=lo+span+1e-9;g+=ls)h+=`<text x="${X(g)}" y="${oy+size+15}" text-anchor="middle" font-size="12" fill="var(--mute)">${g}</text><text x="${ox-6}" y="${Y(g)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${g}</text>`;
+  h+='<g clip-path="url(#clip)">';
+  if(S.mode==='place')prevInit.forEach((c,k)=>{h+=cross(X(c.x),Y(c.y),COL[k],.22,R*1.1,'');h+=`<text x="${X(c.x)+R*1.3}" y="${Y(c.y)-R}" font-size="12" fill="var(--mute)" opacity=".8">last C${k+1}</text>`});
+  const C=shownCents();
+  // centroid trails and faded old centroids
+  S.cents.forEach((c,k)=>{const path=S.ghosts.map(g=>g[k]).concat([C[k]]);
+    if(path.length>1)h+=`<polyline points="${path.map(p=>X(p.x)+','+Y(p.y)).join(' ')}" fill="none" stroke="${COL[k]}" stroke-width="1.5" stroke-dasharray="4 4" opacity=".55"/>`;
+    S.ghosts.forEach((g,j)=>{const last=j===S.ghosts.length-1;h+=cross(X(g[k].x),Y(g[k].y),COL[k],last?.32:.14,R*.95,'')});});
+  // arrows for the current dot
+  if(S.mode==='measure'||S.mode==='assign'){
+    const p=S.pts[S.i],px=X(p.x),py=Y(p.y),best=nearest(p);
+    S.cents.forEach((c,k)=>{const cx=X(c.x),cy=Y(c.y),L=Math.hypot(cx-px,cy-py)||1,ux=(cx-px)/L,uy=(cy-py)/L;
+      const won=S.mode==='assign'&&k===best,col=won?COL[k]:'var(--mute)';
+      h+=`<line x1="${px+ux*(R+3)}" y1="${py+uy*(R+3)}" x2="${cx-ux*(R+6)}" y2="${cy-uy*(R+6)}" stroke="${col}" stroke-width="${won?3:1.6}" ${won?'':'stroke-dasharray="5 4"'} marker-end="url(#ah${won?k:COL.length})"/>`;
+      const mx=(px+cx)/2-uy*12,my=(py+cy)/2+ux*12;
+      h+=`<text x="${mx}" y="${my+4}" text-anchor="middle" font-size="${small?11:13}" font-weight="${won?700:500}" fill="${won?COL[k]:'var(--ink)'}" stroke="var(--halo)" stroke-width="4" paint-order="stroke">${f2(dist(p,c))}</text>`;});
+  }
+  // data dots
+  S.pts.forEach((p,j)=>{const s=solid(j),cur=(S.mode==='measure'||S.mode==='assign')&&j===S.i;
+    const fill=p.c<0?'var(--panel)':COL[p.c],op=p.c<0?1:(s?1:.3),stroke=p.c<0?'var(--mute)':COL[p.c];
+    if(cur)h+=`<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${R+6}" fill="none" stroke="var(--ink)" stroke-width="2.5"/>`;
+    h+=`<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${R}" fill="${fill}" fill-opacity="${op}" stroke="${stroke}" stroke-width="1.5"/>`;
+    h+=`<text x="${X(p.x)}" y="${Y(p.y)+fs*.36}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="${p.c<0||!s?'var(--ink)':'#fff'}">${j+1}</text>`;});
+  // centroids
+  C.forEach((c,k)=>{h+=cross(X(c.x),Y(c.y),COL[k],1,R*1.25,'var(--halo)');
+    h+=`<text x="${X(c.x)+R*1.4}" y="${Y(c.y)-R*1.1}" font-size="13" font-weight="700" fill="${COL[k]}" stroke="var(--halo)" stroke-width="4" paint-order="stroke">C${k+1}</text>`;});
+  if(S.mode==='place'&&!S.cents.length)h+=`<text x="${ox+size/2}" y="${oy+18}" text-anchor="middle" font-size="14" fill="var(--mute)">Click anywhere to place the initial centroids</text>`;
+  h+='</g>';
+  svg.innerHTML=h;
+}
+function cross(x,y,col,op,r,edge){const a=r,b=r*.38;
+  return `<path d="M${x-b} ${y-a}h${2*b}v${a-b}h${a-b}v${2*b}h${b-a}v${a-b}h${-2*b}v${b-a}h${b-a}v${-2*b}h${a-b}z" fill="${col}" opacity="${op}" stroke="${edge||col}" stroke-width="${edge?2.5:1}" ${edge?'':'stroke-dasharray="2 2"'}/>`}
+
+function render(){
+  draw();fig.classList.toggle('placing',S.mode==='place');
+  const m=S.mode,p=S.pts[S.i];let head,desc,stage;
+  if(m==='place'){head='Place your initial centroids';desc=`K = ${KK()}: ${S.cents.length} of ${KK()} placed. ${S.cents.length<KK()?'Click the plot to add one (click one again to remove it), or use Random centroids.':'Ready: press Step. Change K above to use a different number of clusters.'}`;stage=''}
+  else if(m==='measure'){head=`Iteration ${S.iter}: dot ${S.i+1} of ${N}`;desc=`${S.i?'Moved on to the next dot. ':''}Measuring the straight-line distance from dot ${S.i+1} at (${p.x}, ${p.y}) to each centroid.`;stage=S.i?'next':'measure'}
+  else if(m==='assign'){const k=p.c;head=`Iteration ${S.iter}: dot ${S.i+1} of ${N}`;desc=`C${k+1} is nearest, so dot ${S.i+1} takes its colour. ${S.i<N-1?'Next step moves to dot '+(S.i+2)+'.':'That was the last dot: next step recomputes the centroids.'}`;stage='assign'}
+  else if(m==='update'){head=`Iteration ${S.iter}: centroids updated`;desc=`Each centroid moved to the average position of its dots. The faded crosses are where they were. Next step starts iteration ${S.iter+1}.`;stage='update'}
+  else{head=`Converged after ${S.iter} iteration${S.iter>1?'s':''}`;desc=`No dot changed cluster in iteration ${S.iter}, so the centroids would not move. The algorithm stops here.`;stage='repeat'}
+  $('head').textContent=head;$('desc').textContent=desc;$('msg').textContent='';
+  document.querySelectorAll('#stages li').forEach(li=>li.classList.toggle('on',li.dataset.s===stage));
+  $('kIter').textContent=S.iter;$('kChg').textContent=m==='place'?0:S.changed;
+  $('kSse').textContent=(m==='update'||m==='converged')?f2(cost()):'n/a';
+  $('bBack').disabled=!hist.length;$('bStep').disabled=$('bOver').disabled=!canGo();
+  $('bOver').textContent=m==='update'||m==='place'?'Step over iteration':'Step over to update';
+  table();logView();
+}
+function logView(){
+  const done=runs.map((r,i)=>({r,i})).filter(o=>o.r.iters.length);
+  if(!done.length){$('log').innerHTML='<p class="small" style="margin:0">Each finished iteration adds its WCSS here, under the run\'s initial centroids.</p>';return}
+  const fin=o=>o.r.iters[o.r.iters.length-1],best=Math.min(...done.map(fin));
+  $('log').innerHTML=done.slice().reverse().map(o=>{const isBest=done.length>1&&fin(o)===best;
+    return `<div class="run"><b class="${isBest?'best':''}">Run ${done.indexOf(o)+1}, K = ${o.r.init.length}${isBest?' · lowest WCSS':''}</b><div>Initial: ${o.r.init.map((c,k)=>`<span class="chip" style="background:${COL[k]}"></span>C${k+1} (${f2(c.x)}, ${f2(c.y)})`).join(' &nbsp; ')}</div>
+    <span class="small">${o.r.done?'Converged':(o.i===S.run&&S.mode!=='place'?'In progress':'Stopped early')}</span><div class="its">${o.r.iters.map((j,t)=>`<span class="${o.r.done&&t===o.r.iters.length-1?'fin':''}">Iter ${t+1}: WCSS = ${f2(j)}</span>`).join('')}</div></div>`}).join('');
+}
+function table(){
+  const m=S.mode;let h='';
+  if(m==='measure'||m==='assign'){const p=S.pts[S.i],best=nearest(p);
+    h=`<table><thead><tr><th>Centroid</th><th>Distance from dot ${S.i+1} (${p.x}, ${p.y})</th><th class="n">d</th></tr></thead><tbody>`+
+    S.cents.map((c,k)=>{const d=dist(p,c),win=m==='assign'&&k===best;
+      return `<tr class="${win?'best':''}"><td><span class="chip" style="background:${COL[k]}"></span>C${k+1}${win?' nearest':''}</td><td>(${f2(c.x)}, ${f2(c.y)})<span class="f">√((${p.x} − ${f2(c.x)})² + (${p.y} − ${f2(c.y)})²)</span></td><td class="n">${f2(d)}</td></tr>`}).join('')+'</tbody></table>';}
+  else if(m==='update'||m==='converged'){const old=S.ghosts[S.ghosts.length-1];
+    h=`<table><thead><tr><th>Centroid</th><th class="n">Dots</th><th>New position (mean)</th><th class="n">Moved</th></tr></thead><tbody>`+
+    S.cents.map((c,k)=>{const n=S.pts.filter(p=>p.c===k).length,mv=m==='update'&&old?dist(old[k],c):0;
+      return `<tr><td><span class="chip" style="background:${COL[k]}"></span>C${k+1}</td><td class="n">${n}</td><td>(${f2(c.x)}, ${f2(c.y)})${m==='update'&&old?`<span class="f">was (${f2(old[k].x)}, ${f2(old[k].y)})</span>`:''}</td><td class="n">${f2(mv)}</td></tr>`}).join('')+'</tbody></table>';}
+  else h=S.cents.length?`<table><thead><tr><th>Initial</th><th>Position</th></tr></thead><tbody>${S.cents.map((c,k)=>`<tr><td><span class="chip" style="background:${COL[k]}"></span>C${k+1}</td><td>(${f2(c.x)}, ${f2(c.y)})</td></tr>`).join('')}</tbody></table>`:'<p class="small" style="margin:0">Distances and centroid positions appear here as you step.</p>';
+  $('tbl').innerHTML=h;
+}
+
+svg.addEventListener('click',e=>{
+  if(S.mode!=='place'||!geo)return;
+  const r=svg.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top;
+  const fx=(sx-geo.ox)/geo.size,fy=1-(sy-geo.oy)/geo.size;
+  if(fx<0||fx>1||fy<0||fy>1)return;
+  const x=geo.lo+fx*geo.span,y=geo.lo+fy*geo.span;
+  const hit=S.cents.findIndex(c=>Math.hypot(geo.X(c.x)-sx,geo.Y(c.y)-sy)<16);
+  if(hit>=0)S.cents.splice(hit,1);
+  else if(S.cents.length>=KK()){render();$('msg').textContent=`K = ${KK()}, so all ${KK()} centroids are placed. Click one to remove it, or raise K.`;return}
+  else S.cents.push({x:r1(x),y:r1(y)});
+  render();
+});
+$('bStep').onclick=()=>{stop();step()};
+$('bOver').onclick=()=>{stop();stepOver()};
+$('bBack').onclick=back;
+$('bPlay').onclick=play;
+$('bRestart').onclick=()=>{if(S.mode!=='place'&&S.init.length)prevInit=copy(S.init);const k=KK();toPlace([]);$('kSel').value=k;render()};
+$('bRand').onclick=()=>{const k=+$('kSel').value,idx=[...Array(N).keys()].sort(()=>Math.random()-.5).slice(0,k);toPlace(idx.map(i=>({x:S.pts[i].x,y:S.pts[i].y})))};
+$('kSel').onchange=()=>{if(S.mode!=='place'){const k=KK();toPlace(copy(S.init).slice(0,k));$('kSel').value=k;render();return}if(S.cents.length>KK())S.cents.length=KK();render()};
+$('bLog').onclick=()=>{runs=runs.filter((r,i)=>i===S.run&&S.mode!=='place');S.run=runs.length?0:-1;render()};
+$('bData').onclick=()=>{S.pts=makeData($('dSel').value);runs=[];prevInit=[];S.run=-1;toPlace(S.mode==='place'?S.cents:copy(S.init))};
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('select,input,textarea'))return;
+  if(e.key==='ArrowRight'&&e.shiftKey){e.preventDefault();stop();stepOver()}
+  else if(e.key===' '||e.key==='ArrowRight'){if(e.key===' '&&e.target.closest('button'))return;e.preventDefault();stop();step()}
+  else if(e.key==='ArrowLeft'){e.preventDefault();back()}
+  else if(e.key==='p'||e.key==='P')play();
+});
+function zoom(d){zi=clamp(zi+d,0,ZOOMS.length-1);$('zIn').disabled=zi===0;$('zOut').disabled=zi===ZOOMS.length-1;draw()}
+$('zOut').onclick=()=>zoom(1);$('zIn').onclick=()=>zoom(-1);
+svg.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1:-1)},{passive:false});
+document.addEventListener('keydown',e=>{if(e.key==='-'||e.key==='_')zoom(1);else if(e.key==='+'||e.key==='=')zoom(-1)});
+zoom(0);
+const ro=new ResizeObserver(draw);ro.observe(svg);
+render();
+}
+</script>
+</body>
+</html>
