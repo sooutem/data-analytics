@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentiment feature extraction simulator</title>
+<meta name="claude:search" content="A hands-on sentiment analysis exercise on labelled phone tweets. Students work out the vocabulary, fill in the positive and negative frequency table, compute each feature vector x = [1, sum of positive frequencies, sum of negative frequencies], and write each tweet after preprocessing (remove handles and links, lowercase, drop stop words, Porter stemming), then check their answers. Tweets can be edited, relabelled or drawn at random. A worksheet-style NLP and text analytics practice tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--panel:light-dark(#ffffff,#0f1d42);--ink:light-dark(#0b1f4b,#e8edf8);--mute:light-dark(#5a6684,#9aa7c7);--line:light-dark(#d6dceb,#24345f);--band:#0b1f4b;--acc:#e0115f;--tint:light-dark(#fde7ef,#3a0f26);--tint2:light-dark(#eaf0fb,#17264d);--pos:light-dark(#1f63c4,#7ab0ff);--neg:light-dark(#b85500,#ffaa5e);--posb:light-dark(#e6effc,#142a55);--negb:light-dark(#fdf0e3,#3a2410);--ok:light-dark(#0b7a5e,#4fd1a8);--okb:light-dark(#e3f5ef,#0c2e26)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+header{background:light-dark(var(--band),#040a1c);color:#fff;padding:8px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+h1{font:700 19px/1.1 "Red Hat Display",sans-serif;margin:0;flex:1}
+button{font:500 14px "Red Hat Text",sans-serif;min-height:36px;padding:0 12px;border-radius:8px;border:1px solid #2c3f72;background:#132a5e;color:#fff;cursor:pointer;white-space:nowrap}
+button:hover:not(:disabled){border-color:#fff}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+.lite{background:var(--panel);color:var(--ink);border-color:var(--line)}.lite:hover:not(:disabled){border-color:var(--ink)}
+.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+main{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:10px;padding:10px;align-items:start;max-width:1500px;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+#cTw{position:sticky;top:10px;max-height:calc(100vh - 20px);overflow:auto}
+h2{font:700 20px/1.2 "Red Hat Display",sans-serif;margin:0 0 6px}
+h3{font:700 15px/1.2 "Red Hat Display",sans-serif;margin:0 0 8px}
+p{margin:0 0 8px}
+.small{font-size:13px;color:var(--mute)}
+.twhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}.twhead h3{margin:0;flex:1}
+.tw{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.nm{font:700 15px "Red Hat Display",sans-serif;min-width:2.3em;text-align:center;border-radius:6px;padding:5px 0}
+.nm.p{background:var(--posb);color:var(--pos)}.nm.n{background:var(--negb);color:var(--neg)}
+input,textarea{font:16px "Red Hat Text",sans-serif;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.tx{flex:1;min-height:38px;padding:0 8px;width:100%}
+button.lab{min-height:38px;padding:0 8px;font-weight:700;background:var(--panel)}
+button.lab.p{color:var(--pos);border-color:var(--pos)}button.lab.n{color:var(--neg);border-color:var(--neg)}
+button.del{min-height:38px;width:38px;padding:0;background:var(--panel);color:var(--mute);border-color:var(--line)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.tabs button{background:var(--panel);color:var(--ink);border-color:var(--line);font-weight:700}
+.tabs button:disabled{opacity:.55;cursor:not-allowed;font-weight:500}.tabs button.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.tabs button .tk{color:var(--ok);margin-left:4px}.tabs button.on .tk{color:inherit}
+.rule{background:var(--tint2);border-radius:8px;padding:8px 12px;margin:0 0 12px}
+.rule b{font-weight:700}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 4px}
+.res{font-weight:700}.res.rok{color:var(--ok)}.res.rbad{color:var(--acc)}
+table{border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:13px;color:var(--mute);font-weight:500}
+.wrap{overflow-x:auto}
+.num{width:4.2em;min-height:36px;padding:0 6px;text-align:center}
+.ok{border-color:var(--ok)!important;background:var(--okb)!important}
+.bad{border-color:var(--acc)!important;background:var(--tint)!important}
+input.ok,input.bad,textarea.ok,textarea.bad{border-width:2px}
+.mk{font-weight:700;margin-left:4px}.mk.ok,.mk.bad{background:none!important}.mk.ok{color:var(--ok)}.mk.bad{color:var(--acc)}
+.field{display:flex;flex-wrap:wrap;gap:10px 18px;margin:10px 0}
+.field label{display:flex;align-items:center;gap:8px}
+textarea{width:100%;min-height:88px;padding:8px}
+.tok{width:100%;min-height:36px;padding:0 8px}
+.fb{margin:8px 0 0;font-size:14px}.fb:empty{display:none}
+.work{font-size:14px;background:var(--tint2);border-radius:6px;padding:6px 10px;margin-top:6px}
+.work div{margin:2px 0}
+.hint{margin:6px 0 0;font-size:14px;background:var(--tint2);border-left:3px solid var(--acc);border-radius:4px;padding:5px 10px}.vbox{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px;min-height:52px;cursor:text}.vbox.ok,.vbox.bad{border-width:2px}.vbox:focus-within{outline:3px solid var(--acc);outline-offset:2px}.vchip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);background:var(--tint2);border-radius:6px;padding:0 0 0 8px;font-size:15px;white-space:nowrap}.vchip.vbad{border-color:var(--acc);background:var(--tint);color:var(--acc);font-weight:700}.vx{min-height:30px;width:30px;padding:0;border:0;background:none;color:var(--mute);font-size:17px}.vx:hover{color:var(--acc)}#vIn{flex:1;min-width:9em;border:0;min-height:34px;padding:0 4px;background:none;outline:none}.plots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pcard{border:1px solid var(--line);border-radius:10px;padding:10px}.pcard svg{width:100%;height:auto;display:block;margin-top:6px}@media(max-width:700px){.plots{grid-template-columns:minmax(0,1fr)}}details.stops{margin:-4px 0 12px}details.stops summary{cursor:pointer;font-weight:700;font-size:14px}.stoplist{font-size:14px;line-height:1.7;margin:6px 0 0}.lock{border:1.5px dashed var(--line);border-radius:10px;padding:16px;text-align:center}
+.vec{font-weight:700;white-space:nowrap}
+tr.tot td{border-top:2px solid var(--line);font-weight:700}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}#cTw{position:static;max-height:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Sentiment features: work it out</h1>
+  <button id="bRand" class="lite">New random tweets</button>
+  <button id="bClear" class="lite">Clear my answers</button>
+</header>
+<main>
+  <div class="card" id="cTw">
+    <div class="twhead"><h3>Labelled tweets</h3><button class="lite" id="bAdd">+ Add tweet</button></div>
+    <div id="tws"></div>
+    <p class="small">Edit any tweet, or click its label to switch between 1 (positive) and 0 (negative). The answers follow the tweets.</p>
+  </div>
+  <div class="card" id="cTask">
+    <div class="tabs" id="tabs"></div>
+    <div id="task"></div>
+  </div>
+</main>
+<script>
+{
+/* ---------- core: tokenising, preprocessing and counting ---------- */
+const STOP=new Set("i me my myself we our ours ourselves you you're you've you'll you'd your yours yourself yourselves he him his himself she she's her hers herself it it's its itself they them their theirs themselves what which who whom this that that'll these those am is are was were be been being have has had having do does did doing a an the and but if or because as until while of at by for with about against between into through during before after above below to from up down in out on off over under again further then once here there when where why how all any both each few more most other some such no nor not only own same so than too very s t can will just don don't should should've now d ll m o re ve y ain aren aren't couldn couldn't didn didn't doesn doesn't hadn hadn't hasn hasn't haven haven't isn isn't ma mightn mightn't mustn mustn't needn needn't shan shan't shouldn shouldn't wasn wasn't weren weren't won won't wouldn wouldn't".split(' '));
+
+/* Porter stemmer, NLTK_EXTENSIONS mode (the default of nltk.stem.PorterStemmer, used in the course) */
+const Porter=(()=>{
+  const POOL={sky:'sky',skies:'sky',dying:'die',lying:'lie',tying:'tie',news:'news',innings:'inning',inning:'inning',outings:'outing',outing:'outing',cannings:'canning',canning:'canning',howe:'howe',proceed:'proceed',exceed:'exceed',succeed:'succeed'};
+  const cons=(w,i)=>{const c=w[i];if('aeiou'.includes(c))return false;if(c==='y')return i===0?true:!cons(w,i-1);return true};
+  const m=s=>{let q='';for(let i=0;i<s.length;i++)q+=cons(s,i)?'c':'v';return (q.match(/vc/g)||[]).length};
+  const vowel=s=>{for(let i=0;i<s.length;i++)if(!cons(s,i))return true;return false};
+  const dbl=w=>w.length>=2&&w[w.length-1]===w[w.length-2]&&cons(w,w.length-1);
+  const cvc=w=>{const n=w.length;return (n>=3&&cons(w,n-3)&&!cons(w,n-2)&&cons(w,n-1)&&!'wxy'.includes(w[n-1]))||(n===2&&!cons(w,0)&&cons(w,1))};
+  const pos=s=>m(s)>0,gt1=s=>m(s)>1;
+  const rep=(w,suf,r)=>suf===''?w+r:w.slice(0,-suf.length)+r;
+  function rules(w,list){for(const [suf,r,cond] of list){
+      if(suf==='*d'&&dbl(w)){const st=w.slice(0,-2);return !cond||cond(st)?st+r:w}
+      if(suf!=='*d'&&w.endsWith(suf)){const st=rep(w,suf,'');return !cond||cond(st)?st+r:w}}
+    return w}
+  function s1a(w){if(w.endsWith('ies')&&w.length===4)return rep(w,'ies','ie');return rules(w,[['sses','ss'],['ies','i'],['ss','ss'],['s','']])}
+  function s1b(w){
+    if(w.endsWith('ied'))return w.length===4?rep(w,'ied','ie'):rep(w,'ied','i');
+    if(w.endsWith('eed')){const st=rep(w,'eed','');return m(st)>0?st+'ee':w}
+    let ok=false,st='';for(const suf of ['ed','ing'])if(w.endsWith(suf)){st=rep(w,suf,'');if(vowel(st)){ok=true;break}}
+    if(!ok)return w;
+    const last=st[st.length-1];
+    return rules(st,[['at','ate'],['bl','ble'],['iz','ize'],['*d',last,()=>!'lsz'.includes(last)],['','e',s=>m(s)===1&&cvc(s)]]);
+  }
+  const s1c=w=>rules(w,[['y','i',s=>s.length>1&&cons(s,s.length-1)]]);
+  function s2(w){
+    if(w.endsWith('alli')&&pos(rep(w,'alli','')))return s2(rep(w,'alli','al'));
+    return rules(w,[['ational','ate',pos],['tional','tion',pos],['enci','ence',pos],['anci','ance',pos],['izer','ize',pos],['bli','ble',pos],['alli','al',pos],['entli','ent',pos],['eli','e',pos],['ousli','ous',pos],['ization','ize',pos],['ation','ate',pos],['ator','ate',pos],['alism','al',pos],['iveness','ive',pos],['fulness','ful',pos],['ousness','ous',pos],['aliti','al',pos],['iviti','ive',pos],['biliti','ble',pos],['fulli','ful',pos],['logi','log',()=>pos(w.slice(0,-3))]]);
+  }
+  const s3=w=>rules(w,[['icate','ic',pos],['ative','',pos],['alize','al',pos],['iciti','ic',pos],['ical','ic',pos],['ful','',pos],['ness','',pos]]);
+  const s4=w=>rules(w,[['al','',gt1],['ance','',gt1],['ence','',gt1],['er','',gt1],['ic','',gt1],['able','',gt1],['ible','',gt1],['ant','',gt1],['ement','',gt1],['ment','',gt1],['ent','',gt1],['ion','',s=>m(s)>1&&'st'.includes(s[s.length-1]||'_')],['ou','',gt1],['ism','',gt1],['ate','',gt1],['iti','',gt1],['ous','',gt1],['ive','',gt1],['ize','',gt1]]);
+  function s5a(w){if(w.endsWith('e')){const st=rep(w,'e','');if(m(st)>1)return st;if(m(st)===1&&!cvc(st))return st}return w}
+  const s5b=w=>rules(w,[['ll','l',()=>m(w.slice(0,-1))>1]]);
+  return function stem(word){let w=word.toLowerCase();if(POOL[w])return POOL[w];if(w.length<=2)return w;
+    for(const f of [s1a,s1b,s1c,s2,s3,s4,s5a,s5b])w=f(w);return w};
+})();
+
+/* raw words, as in the lecture's section 2: split at spaces, drop punctuation stuck to a word, keep capitals */
+const isPunct=s=>/^[^\p{L}\p{N}]+$/u.test(s);
+function rawWords(text){return text.split(/\s+/).map(w=>w.replace(/^[^\p{L}\p{N}@]+/u,'').replace(/[^\p{L}\p{N}]+$/u,'')).filter(w=>w&&!isPunct(w))}
+
+/* the four preprocessing steps of the course's process_tweet() */
+function step1(text){const removed=[];
+  let s=text.replace(/https?:\/\/\S+|(?<![\w@])@\w+/g,u=>{removed.push(u);return ''});
+  let rt=false;s=s.replace(/^\s*RT\s+/,()=>{rt=true;return ''});if(rt)removed.unshift('RT');
+  if(s.includes('#'))removed.push('#');s=s.replace(/#/g,'');
+  return {text:s.replace(/\s+/g,' ').trim(),removed}}
+function tokenize(text){ // TweetTokenizer(preserve_case=False, reduce_len=True), simplified
+  const s=text.toLowerCase().replace(/(.)\1{3,}/g,'$1$1$1');
+  return s.match(/[\p{L}\p{N}]+(?:['’\-_][\p{L}\p{N}]+)*|\.{2,}|[^\s\p{L}\p{N}]/gu)||[]}
+function preprocess(text){
+  const a=step1(text),toks=tokenize(a.text);
+  const marked=toks.map(t=>({t,why:isPunct(t)?'punct':STOP.has(t.replace('’',"'"))?'stop':''}));
+  const kept=marked.filter(o=>!o.why).map(o=>o.t);
+  const stems=kept.map(w=>({w,s:Porter(w)}));
+  return {s1:a,toks,marked,stems,clean:stems.map(o=>o.s)};
+}
+/* what preprocessing does to one raw vocabulary word */
+function fate(w){
+  if(/^@\w+$/.test(w))return {step:1,why:'handle',out:[]};
+  if(/^https?:\/\//.test(w))return {step:1,why:'link',out:[]};
+  if(w==='RT')return {step:1,why:'retweet marker',out:[]};
+  const p=preprocess(w);
+  if(!p.clean.length)return {step:3,why:p.marked.some(o=>o.why==='stop')?'stop word':'punctuation',out:[]};
+  return {step:4,out:p.clean,lower:p.stems.map(o=>o.w)};
+}
+
+function analyse(tweets){
+  const names=[];let np=0,nn=0;tweets.forEach(t=>names.push(t.y?'P'+(++np):'N'+(++nn)));
+  const raw=tweets.map(t=>rawWords(t.text));
+  const V=[],first={};raw.forEach((ws,i)=>ws.forEach(w=>{if(!(w in first)){first[w]=i;V.push(w)}}));
+  const fp={},fn={};V.forEach(w=>{fp[w]=0;fn[w]=0});
+  raw.forEach((ws,i)=>ws.forEach(w=>{if(tweets[i].y)fp[w]++;else fn[w]++}));
+  const uniq=ws=>ws.filter((w,j)=>ws.indexOf(w)===j);
+  const feats=raw.map(ws=>{const u=uniq(ws);return {u,x1:u.reduce((s,w)=>s+fp[w],0),x2:u.reduce((s,w)=>s+fn[w],0)}});
+  const pp=tweets.map(t=>preprocess(t.text));
+  const CV=[];pp.forEach(p=>p.clean.forEach(s=>{if(!CV.includes(s))CV.push(s)}));
+  const fates={};V.forEach(w=>fates[w]=fate(w));
+  return {names,raw,V,first,fp,fn,feats,pp,CV,fates,
+    nWords:raw.reduce((s,a)=>s+a.length,0),nTok:pp.reduce((s,p)=>s+p.clean.length,0),
+    totP:V.reduce((s,w)=>s+fp[w],0),totN:V.reduce((s,w)=>s+fn[w],0)};
+}
+
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const POOL_P=["Love the new screen, so bright!","The battery lasts all day. Amazing!","Fast charging and a great camera","@PhoneHub best phone I have owned","Happy with the price, happy with the speed","Great sound and a lovely design","I love the camera on this phone","Brilliant display and the speakers are loud","So glad I bought it, worth every penny","@MobileWorld fantastic support, thank you!","Smooth, fast and light. Perfect phone"];
+const POOL_N=["The screen cracked after a week.","Terrible battery, it dies by noon","Slow phone and a bad camera","@PhoneHub worst update ever https://t.co/x9y8","Not happy with the price","The charger stopped working. Awful.","I hate the sound on this phone","Screen is too dim and the price is too high","@MobileWorld still waiting for a refund. Useless","Battery drains so fast, really disappointed","Heavy, slow and the camera is blurry"];
+const TABS=[['vocab','1 Vocabulary'],['freq','2 Frequency table'],['feat','3 Feature vectors'],['pp','4 Preprocessing'],['cfreq','5 Table after preprocessing'],['cfeat','6 Vectors after preprocessing'],['cmp','7 Compare']];
+const blank=()=>({vocab:'',nW:'',nV:'',fp:{},fn:{},tP:'',tN:'',x1:[],x2:[],pp:[],nTok:'',nCV:'',cp:{},cn:{},cP:'',cN:'',c1:[],c2:[]});
+
+const pick=(a,n)=>{const b=a.slice();for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b.slice(0,n)};
+const randomSet=()=>[...pick(POOL_P,3).map(text=>({text,y:1})),...pick(POOL_N,3).map(text=>({text,y:0}))];
+let tweets=randomSet(),R,C,tab='vocab',A=blank(),chk={},tries={},shown={vocab:false},hint=[],work=[];
+
+function cleanStats(){const fp={},fn={};R.CV.forEach(w=>{fp[w]=0;fn[w]=0});
+  R.pp.forEach((p,i)=>p.clean.forEach(w=>{if(tweets[i].y)fp[w]++;else fn[w]++}));
+  const feats=R.pp.map(p=>{const u=p.clean.filter((w,j)=>p.clean.indexOf(w)===j);return {u,x1:u.reduce((s,w)=>s+fp[w],0),x2:u.reduce((s,w)=>s+fn[w],0)}});
+  return {fp,fn,feats,totP:R.CV.reduce((s,w)=>s+fp[w],0),totN:R.CV.reduce((s,w)=>s+fn[w],0)}}
+function analyseAll(){R=analyse(tweets);C=cleanStats()}
+const FQ={freq:{V:()=>R.V,P:'fp',N:'fn',TP:'tP',TN:'tN',S:()=>R,need:'vocab'},cfreq:{V:()=>R.CV,P:'cp',N:'cn',TP:'cP',TN:'cN',S:()=>C,need:'pp'}};
+const FT={feat:{a:'x1',b:'x2',F:()=>R.feats},cfeat:{a:'c1',b:'c2',F:()=>C.feats}};
+
+/* ---------- tweets ---------- */
+function rows(){
+  $('tws').innerHTML=tweets.map((o,i)=>`<div class="tw"><span class="nm" id="nm${i}"></span><input class="tx" id="tx${i}" data-i="${i}" value="${esc(o.text)}" aria-label="Text of tweet ${i+1}" placeholder="Type a tweet" autocomplete="off"><button class="lab" id="lb${i}" data-lab="${i}"></button><button class="del" data-del="${i}" aria-label="Remove tweet ${i+1}" ${tweets.length<=2?'disabled':''}>×</button></div>`).join('');
+  $('bAdd').disabled=tweets.length>=10;names();
+}
+function names(){tweets.forEach((o,i)=>{const c=o.y?'p':'n';$('nm'+i).textContent=R.names[i];$('nm'+i).className='nm '+c;const lb=$('lb'+i);lb.textContent='Label '+o.y;lb.className='lab '+c;lb.setAttribute('aria-label',`Label of ${R.names[i]}: ${o.y} (${o.y?'positive':'negative'}), click to switch`)})}
+
+/* ---------- checking ---------- */
+const filled=v=>String(v??'').trim()!=='';
+const parseList=s=>s.split(/[\s,]+/).filter(Boolean);
+const numEq=(v,t)=>v!==''&&+v===t;
+function solved(k){if(!chk[k])return false;const r=result(k);return r.right===r.total}
+function result(k){
+  if(k==='vocab'){const L=parseList(A.vocab),S=new Set(L),V=R.V;const missing=V.filter(w=>!S.has(w)).length,extra=[...S].filter(w=>!V.includes(w)),dup=L.filter((w,i)=>L.indexOf(w)!==i);
+    const okList=!missing&&!extra.length&&!dup.length;return {missing,extra,dup,okList,okW:numEq(A.nW,R.nWords),okV:numEq(A.nV,R.V.length),right:(okList?1:0)+(numEq(A.nW,R.nWords)?1:0)+(numEq(A.nV,R.V.length)?1:0),total:3}}
+  if(FQ[k]||FT[k]){const f=fields(k);return {right:f.filter(x=>x[2]).length,total:f.length}}
+  if(k==='cmp')return {right:0,total:1};
+  if(k==='pp'){let right=0;tweets.forEach((o,i)=>{if(ppOk(i))right++});right+=(numEq(A.nTok,R.nTok)?1:0)+(numEq(A.nCV,R.CV.length)?1:0);return {right,total:tweets.length+2}}
+}
+function blanks(k){const e=v=>String(v??'').trim()===''?1:0;if(FQ[k]||FT[k])return fields(k).filter(x=>!filled(x[1])).length;if(k==='vocab')return e(A.vocab)+e(A.nW)+e(A.nV);if(k==='freq')return R.V.reduce((s,w)=>s+e(A.fp[w])+e(A.fn[w]),0)+e(A.tP)+e(A.tN);if(k==='feat')return tweets.reduce((s,o,i)=>s+e(A.x1[i])+e(A.x2[i]),0);return tweets.reduce((s,o,i)=>s+e(A.pp[i]),0)+e(A.nTok)+e(A.nCV)}
+function ppOk(i){const a=parseList((A.pp[i]||'').toLowerCase()),b=R.pp[i].clean;return a.length===b.length&&a.every((w,j)=>w===b[j])&&(A.pp[i]||'').trim()!==''||(b.length===0&&(A.pp[i]||'').trim()==='-')}
+const mark=(k,ok,v)=>chk[k]&&String(v??'').trim()!==''?(ok?' ok':' bad'):'';
+const sym=(k,ok,v)=>chk[k]&&String(v??'').trim()!==''?`<span class="mk ${ok?'ok':'bad'}" aria-label="${ok?'correct':'not right yet'}">${ok?'✓':'✗'}</span>`:'';
+function unlocked(k){const i=TABS.findIndex(t=>t[0]===k);return TABS.slice(0,i).every(t=>solved(t[0]))}
+function nextBtn(k){const i=TABS.findIndex(t=>t[0]===k),n=TABS[i+1];return n&&solved(k)?`<button class="pri" data-next="${n[0]}">Next: ${n[1].replace(/^\d+ /,'')} →</button>`:''}
+function bar(k){const r=chk[k]?result(k):null;
+  return `<div class="bar"><button class="${solved(k)?'lite':'pri'}" data-check="${k}">Check my answers</button>${r?`<span class="res ${r.right===r.total?'rok':'rbad'}">${r.right===r.total?'All correct':`${r.right} of ${r.total} correct${blanks(k)?`, ${blanks(k)} still empty`:''}`}</span>`:''}${nextBtn(k)}${k==='pp'?`<span class="small">A hint appears under a tweet after ${AFTER} wrong tries.</span>`:''}</div>`}
+
+/* ---------- hints: only after a few wrong tries at the same box ---------- */
+const AFTER=3;
+const NEGATORS_SET=new Set(['not','no','nor',"don't","didn't","doesn't","isn't","wasn't","aren't","weren't","won't","wouldn't","couldn't","shouldn't","haven't","hasn't","hadn't"]);
+function fields(k){const f=[];
+  if(k==='vocab'){const r=result('vocab');f.push(['vocab',A.vocab,r.okList],['nW',A.nW,r.okW],['nV',A.nV,r.okV])}
+  if(FQ[k]){const q=FQ[k],S=q.S();q.V().forEach(w=>{f.push([q.P+':'+w,A[q.P][w],numEq(A[q.P][w]??'',S.fp[w])],[q.N+':'+w,A[q.N][w],numEq(A[q.N][w]??'',S.fn[w])])});f.push([q.TP,A[q.TP],numEq(A[q.TP],S.totP)],[q.TN,A[q.TN],numEq(A[q.TN],S.totN)])}
+  if(FT[k]){const q=FT[k],F=q.F();tweets.forEach((o,i)=>{f.push([q.a+':'+i,A[q.a][i],numEq(A[q.a][i]??'',F[i].x1)],[q.b+':'+i,A[q.b][i],numEq(A[q.b][i]??'',F[i].x2)])})}
+  if(k==='pp'){tweets.forEach((o,i)=>f.push(['pp:'+i,A.pp[i],ppOk(i)]));f.push(['nTok',A.nTok,numEq(A.nTok,R.nTok)],['nCV',A.nCV,numEq(A.nCV,R.CV.length)])}
+  return f}
+function bump(k){fields(k).forEach(([key,v,ok])=>{if(ok)delete tries[key];else if(filled(v))tries[key]=(tries[key]||0)+1})}
+const due=key=>(tries[key]||0)>=AFTER;
+const hintBox=t=>t?`<p class="hint"><b>Hint:</b> ${t}</p>`:'';
+function ppHint(i){const key='pp:'+i;if(!due(key))return '';const p=R.pp[i],raw=(A.pp[i]||'').trim(),a=parseList(raw.toLowerCase()),want=p.clean;
+  const lowOrig=new Set(tokenize(tweets[i].text)),iss={},src={};
+  const add=(k,w)=>{(iss[k]=iss[k]||[]);if(!iss[k].includes(w))iss[k].push(w)};
+  for(const w of a){
+    if(/^@/.test(w))add('handle',w);
+    else if(/^https?:|^t\.co|\.co\//.test(w))add('link',w);
+    else if(isPunct(w))add('punct',w);
+    else if(/[^\p{L}\p{N}'’\-_]/u.test(w))add('attached',w);
+    else if(STOP.has(w))add('stop',w);
+    else if(want.includes(w))continue;
+    else if(Porter(w)!==w)add('unstemmed',w);
+    else{const o=[...lowOrig].find(o=>o!==w&&o.startsWith(w.slice(0,3))&&want.includes(Porter(o)));if(o){add('badstem',w);src[w]=o}else if(!lowOrig.has(w))add('foreign',w);else add('other',w)}}
+  const q=l=>{const x=l.map(w=>`“${esc(w)}”`);return x.length>1?x.slice(0,-1).join(', ')+' and '+x[x.length-1]:x[0]},pl=l=>l.length>1;
+  const T={handle:l=>`${q(l)} start${pl(l)?'':'s'} with @. ${pl(l)?'They are handles':'It is a handle'}: a name that tags an account. Delete handles in step 1.`,
+    link:l=>`${q(l)} ${pl(l)?'are':'is'} part of a web link. Delete the whole link in step 1.`,
+    punct:l=>`${q(l)} ${pl(l)?'are punctuation marks':'is a punctuation mark'}. Delete punctuation in step 3.`,
+    attached:l=>`${q(l)} ${pl(l)?'have':'has'} a punctuation mark stuck to ${pl(l)?'them':'it'}. Split the mark off in step 2. Then delete it in step 3.`,
+    stop:l=>`${q(l)} ${pl(l)?'are stop words':'is a stop word'}${l.some(w=>NEGATORS_SET.has(w))?', even though it changes the meaning':''}. Delete stop words in step 3. You can open the stop word list above.`,
+    unstemmed:l=>`${q(l)} ${pl(l)?'are':'is'} not stemmed yet. Cut the ending in step 4. Endings to cut include -ed, -ing and -s. A y at the end becomes i.`,
+    badstem:l=>l.map(w=>`“${esc(w)}” is not the right stem of “${esc(src[w])}”.`).join(' ')+' The stemmer only cuts the ending. It keeps the rest of the word.',
+    foreign:l=>`${q(l)} ${pl(l)?'are':'is'} not in this tweet. Check the spelling.`,
+    other:l=>`${q(l)} ${pl(l)?'are':'is'} not right yet. Check steps 3 and 4 again.`};
+  const msgs=Object.keys(T).filter(k=>iss[k]).map(k=>T[k](iss[k]));
+  if(!msgs.length){const cnt=l=>l.reduce((m,w)=>(m[w]=(m[w]||0)+1,m),{}),ca=cnt(a),cw=cnt(want);
+    const lost=Object.keys(cw).filter(w=>(ca[w]||0)<cw[w]);
+    if(lost.length){const twice=lost.some(w=>cw[w]>1&&ca[w]);msgs.push(twice?'One word appears two times in the tweet. Keep it two times in your answer.':(lost.length===1?'One word you deleted is not a stop word. Look at the stop word list above and put it back.':'Some words you deleted are not stop words. Look at the stop word list above and put them back.'))}
+    else if(a.join(' ')!==want.join(' '))msgs.push('Your words are right, but the order is wrong. Use the same order as the tweet.')}
+  return msgs.length?hintBox(msgs.slice(0,3).join('<br>')):''}
+
+/* ---------- tasks ---------- */
+function vocabTask(){const r=result('vocab'),c=chk.vocab;
+  let h=`<h2>Build the vocabulary</h2><div class="rule">Split each tweet at the spaces and drop punctuation stuck to a word (“wow!” → wow). <b>Keep capitals</b>, so “Great” and “great” are different words. A handle and a link each count as one word. The vocabulary V lists every different word once.</div>`;
+  const L=parseList(A.vocab),Vs=new Set(R.V);
+  h+=`<label for="vIn"><b>Type the vocabulary</b>, in any order. Type a comma (or press Enter) after each word to add it.</label><div class="vbox${mark('vocab',r.okList,A.vocab)}" id="vBox">${L.map((w,j)=>{return `<span class="vchip">${esc(w)}<button class="vx" data-vdel="${j}" aria-label="Delete ${esc(w)}">×</button></span>`}).join('')}<input id="vIn" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="${L.length?'':'type a word, then a comma'}" aria-label="Add a vocabulary word"></div><p class="small" style="margin:4px 0 0">${L.length} word${L.length===1?'':'s'} in your list ${sym('vocab',r.okList,A.vocab)}</p>`;
+  h+=`<div class="field"><label>Total words in all tweets <input class="num${mark('vocab',r.okW,A.nW)}" data-a="nW" value="${esc(A.nW)}" inputmode="numeric">${sym('vocab',r.okW,A.nW)}</label><label>Different words |V| <input class="num${mark('vocab',r.okV,A.nV)}" data-a="nV" value="${esc(A.nV)}" inputmode="numeric">${sym('vocab',r.okV,A.nV)}</label></div>`;
+  return h+bar('vocab');
+}
+function freqTask(k){const q=FQ[k],S=q.S(),V=q.V(),clean=k==='cfreq';
+  let h=`<h2>${clean?'Count the words again, after preprocessing':'Fill in the frequency table'}</h2><div class="rule">For each ${clean?'token in your preprocessed tweets':'vocabulary word'} w: <b>freqs(w, 1)</b> is how many times it appears in the <b>positive</b> tweets (label 1), and <b>freqs(w, 0)</b> how many times in the <b>negative</b> tweets (label 0). Count every occurrence, repeats included.${clean?' Use the tokens from part 4, not the original words.':''}</div>`;
+  if(!solved(q.need))return h+`<div class="lock"><p>The rows of this table are the ${clean?'words left after preprocessing':'vocabulary words'}.</p><p class="small">Get part ${clean?4:1} fully correct to unlock this table.</p></div>`;
+  h+=`<div class="wrap"><table><thead><tr><th>Word w</th><th>freqs(w, 1)<br><span class="small">positive</span></th><th>freqs(w, 0)<br><span class="small">negative</span></th></tr></thead><tbody>`;
+  V.forEach(w=>{const a=A[q.P][w]??'',b=A[q.N][w]??'',oa=numEq(a,S.fp[w]),ob=numEq(b,S.fn[w]);
+    h+=`<tr><td>${esc(w)}</td><td><input class="num${mark(k,oa,a)}" data-f="${q.P}" data-w="${esc(w)}" value="${esc(a)}" inputmode="numeric" aria-label="freqs of ${esc(w)}, positive">${sym(k,oa,a)}</td><td><input class="num${mark(k,ob,b)}" data-f="${q.N}" data-w="${esc(w)}" value="${esc(b)}" inputmode="numeric" aria-label="freqs of ${esc(w)}, negative">${sym(k,ob,b)}</td></tr>`});
+  const oP=numEq(A[q.TP],S.totP),oN=numEq(A[q.TN],S.totN);
+  h+=`<tr class="tot"><td>Total</td><td><input class="num${mark(k,oP,A[q.TP])}" data-a="${q.TP}" value="${esc(A[q.TP])}" inputmode="numeric" aria-label="Total positive">${sym(k,oP,A[q.TP])}</td><td><input class="num${mark(k,oN,A[q.TN])}" data-a="${q.TN}" value="${esc(A[q.TN])}" inputmode="numeric" aria-label="Total negative">${sym(k,oN,A[q.TN])}</td></tr></tbody></table></div>`;
+  return h+bar(k);
+}
+function featTask(k){const q=FT[k],F=q.F(),clean=k==='cfeat';
+  let h=`<h2>${clean?'Feature vectors after preprocessing':'Compute the feature vectors'}</h2><div class="rule">Each tweet becomes a <b>feature vector</b> of three numbers: [1, positive score, negative score]. The first number is always 1. The <b>positive score</b> adds freqs(w, 1) and the <b>negative score</b> adds freqs(w, 0) over the <b>different</b> ${clean?'tokens':'words'} of the tweet, using your table from part ${clean?5:2}. A ${clean?'token':'word'} repeated in one tweet counts once.</div>`;
+  h+=`<div class="wrap"><table><thead><tr><th>Tweet</th><th>Positive score</th><th>Negative score</th><th>Feature vector</th><th>Label</th></tr></thead><tbody>`;
+  tweets.forEach((o,i)=>{const a=A[q.a][i]??'',b=A[q.b][i]??'',oa=numEq(a,F[i].x1),ob=numEq(b,F[i].x2);
+    h+=`<tr><td><span class="nm ${o.y?'p':'n'}">${R.names[i]}</span></td><td><input class="num${mark(k,oa,a)}" data-x="${q.a}" data-i="${i}" value="${esc(a)}" inputmode="numeric" aria-label="Positive score of ${R.names[i]}">${sym(k,oa,a)}</td><td><input class="num${mark(k,ob,b)}" data-x="${q.b}" data-i="${i}" value="${esc(b)}" inputmode="numeric" aria-label="Negative score of ${R.names[i]}">${sym(k,ob,b)}</td><td class="vec" id="vec${q.a}${i}">[1, ${esc(a||'?')}, ${esc(b||'?')}]</td><td>${o.y}</td></tr>`});
+  return h+`</tbody></table></div>`+bar(k);
+}
+/* ---------- compare: plots from the student's own answers ---------- */
+function pts(k){const q=FT[k];return tweets.map((o,i)=>({i,y:o.y,a:A[q.a][i],b:A[q.b][i]})).filter(p=>filled(p.a)&&filled(p.b)&&isFinite(+p.a)&&isFinite(+p.b)).map(p=>({...p,a:+p.a,b:+p.b}))}
+const lastSvg={};
+function plot(k,mx,title){const P=pts(k),W=440,H=330,L=48,B=46,T=14,Rt=16,X=v=>L+v/mx*(W-L-Rt),Y=v=>T+(1-v/mx)*(H-T-B),st=mx<=12?1:mx<=30?5:10;
+  let g='';for(let v=0;v<=mx;v+=st)g+=`<line x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${H-B}" stroke="var(--line)" stroke-width=".7"/><line x1="${L}" x2="${W-Rt}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width=".7"/><text x="${X(v)}" y="${H-B+16}" text-anchor="middle" font-size="12" fill="var(--mute)">${v}</text><text x="${L-7}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}</text>`;
+  g+=`<text x="${(L+W-Rt)/2}" y="${H-8}" text-anchor="middle" font-size="13" fill="var(--ink)">Positive score</text><text transform="translate(14 ${(T+H-B)/2}) rotate(-90)" text-anchor="middle" font-size="13" fill="var(--ink)">Negative score</text>`;
+  const grp={};P.forEach(p=>{const key=p.a+','+p.b;(grp[key]=grp[key]||[]).push(p)});const placed=[],dots=Object.values(grp).map(G=>[X(G[0].a),Y(G[0].b)]);
+  Object.values(grp).forEach(G=>{const x=X(G[0].a),y=Y(G[0].b);G.forEach((p,j)=>{const cx=x+j*5,col=p.y?'var(--pos)':'var(--neg)';g+=p.y?`<circle cx="${cx}" cy="${y}" r="7" fill="${col}" stroke="var(--panel)" stroke-width="2"/>`:`<rect x="${cx-6.5}" y="${y-6.5}" width="13" height="13" fill="${col}" stroke="var(--panel)" stroke-width="2"/>`});
+    const txt=`${G.map(p=>R.names[p.i]).join(', ')} (${G[0].a}, ${G[0].b})`,w=txt.length*7.2,dx=(G.length-1)*5;
+    const cand=[[x+11+dx,y+4,'start'],[x-11,y+4,'end'],[x+dx/2,y-12,'middle'],[x+dx/2,y+20,'middle']];
+    const box=([tx,ty,an])=>{const x0=an==='start'?tx:an==='end'?tx-w:tx-w/2;return [x0,ty-11,x0+w,ty+3]};
+    const fits=c=>{const [x0,y0,x1,y1]=box(c);return x0>=L-4&&x1<=W-2&&y0>=0&&y1<=H-B+2&&!placed.some(q=>x0<q[2]&&x1>q[0]&&y0<q[3]&&y1>q[1])&&!dots.some(d=>d[0]>x0-6&&d[0]<x1+6&&d[1]>y0-6&&d[1]<y1+6)};
+    const c=cand.find(fits)||cand.find(c=>{const [x0,,x1]=box(c);return x0>=L-4&&x1<=W-2})||cand[0];placed.push(box(c));
+    g+=`<text x="${c[0]}" y="${c[1]}" text-anchor="${c[2]}" font-size="12.5" font-weight="700" fill="var(--ink)" stroke="var(--panel)" stroke-width="3.5" paint-order="stroke">${txt}</text>`});
+  const st2=solved(k)?'<span class="mk ok">✓ checked correct</span>':chk[k]?'<span class="mk bad">✗ not all correct</span>':'<span class="small">not checked yet</span>';
+  lastSvg[k]=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#ffffff"/>${g}</svg>`;
+  return `<div class="pcard"><h3>${title}</h3><p class="small" style="margin:0">${P.length} of ${tweets.length} tweets plotted from your part ${k==='feat'?3:6} answers · ${st2}</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${title}: each tweet at its positive and negative score">${g}${P.length?'':`<text x="${(L+W)/2}" y="${(T+H-B)/2}" text-anchor="middle" font-size="13" fill="var(--mute)">Fill in part ${k==='feat'?3:6} to see points here</text>`}</svg></div>`}
+function cmpTask(){const all=[...pts('feat'),...pts('cfeat')],mx=Math.max(4,...all.map(p=>Math.max(p.a,p.b)))+1;
+  const v=(k,i)=>{const q=FT[k],a=A[q.a][i],b=A[q.b][i];return filled(a)||filled(b)?`[1, ${esc(a||'?')}, ${esc(b||'?')}]`:'<span class="small">not filled</span>'};
+  let h=`<h2>Raw words against preprocessed words</h2><p>Your own answers from parts 3 and 6, side by side. Circles are positive tweets, squares are negative tweets. Both charts use the same scale.</p>`;
+  h+=`<div class="plots">${plot('feat',mx,'Before preprocessing')}${plot('cfeat',mx,'After preprocessing')}</div>`;
+  h+=`<div class="wrap"><table style="margin-top:12px"><thead><tr><th>Tweet</th><th>Feature vector, raw words</th><th>Feature vector, after preprocessing</th><th>Label</th></tr></thead><tbody>${tweets.map((o,i)=>`<tr><td><span class="nm ${o.y?'p':'n'}">${R.names[i]}</span></td><td class="vec">${v('feat',i)}</td><td class="vec">${v('cfeat',i)}</td><td>${o.y}</td></tr>`).join('')}</tbody></table></div>`;
+  h+=`<p style="margin-top:12px">Vocabulary size from your answers: <b>${esc(A.nV||'?')}</b> words before preprocessing, <b>${esc(A.nCV||'?')}</b> after.</p><p class="small">Look at where the positive and negative tweets sit in each chart, and which tweet moves the most.</p>`;
+  if(allDone()&&dl)h+=`<div class="bar"><button class="pri" id="bPdf">Download my results (PDF)</button><span class="small" id="pdfMsg"></span></div>`;
+  return h}
+function ppTask(){
+  let h=`<h2>Preprocess each tweet</h2><div class="rule">Apply four steps, in order: <b>1</b> remove handles and links, <b>2</b> split into lowercase tokens, <b>3</b> drop stop words and punctuation, <b>4</b> stem each word. Type the tokens that are left, in order, separated by spaces. If nothing is left, type a dash.<br><span class="small"><b>Handle</b>: an @username that tags an account, such as @PhoneHub. <b>Link</b>: a web address starting with http:// or https://. <b>Token</b>: one word or punctuation mark. <b>Stop word</b>: a very common word with little meaning of its own, such as i, it, this, and, a, not (the course uses NLTK's English list). <b>Stem</b>: the shared root of related words, made by cutting endings: played and playing → play, happy → happi.</span></div>`+`<details class="stops"><summary>Show the stop word list (${STOP.size} words)</summary><p class="stoplist">${[...STOP].map(esc).join(', ')}</p></details>`;
+  tweets.forEach((o,i)=>{const ok=ppOk(i);
+    h+=`<div style="margin-bottom:10px"><div class="tw" style="margin-bottom:4px"><span class="nm ${o.y?'p':'n'}">${R.names[i]}</span><span style="flex:1">${esc(o.text)}</span></div>`;
+    h+=`<div style="display:flex;align-items:center;gap:4px"><input class="tok${mark('pp',ok,A.pp[i])}" data-p="${i}" value="${esc(A.pp[i]||'')}" placeholder="tokens after preprocessing" spellcheck="false" autocomplete="off" aria-label="Tokens of ${R.names[i]} after preprocessing">${sym('pp',ok,A.pp[i])}</div>`+ppHint(i);
+    h+='</div>'});
+  const oT=numEq(A.nTok,R.nTok),oC=numEq(A.nCV,R.CV.length);
+  h+=`<div class="field"><label>Tokens left in all tweets <input class="num${mark('pp',oT,A.nTok)}" data-a="nTok" value="${esc(A.nTok)}" inputmode="numeric">${sym('pp',oT,A.nTok)}</label><label>Vocabulary size after preprocessing <input class="num${mark('pp',oC,A.nCV)}" data-a="nCV" value="${esc(A.nCV)}" inputmode="numeric">${sym('pp',oC,A.nCV)}</label></div>`;
+  if(solved('pp'))h+=`<p class="small">${R.V.length} raw words in V become ${R.CV.length}: ${R.CV.map(esc).join(', ')}.</p>`;
+  return h+bar('pp');
+}
+
+const allDone=()=>['vocab','freq','feat','pp','cfreq','cfeat'].every(solved);
+let dl=null;
+(async()=>{try{dl=await window.claude?.use?.('downloads')}catch(e){dl=null}if(dl&&tab==='cmp')render()})();
+const loadJs=src=>new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=src;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
+const PAL={'var(--line)':'#d6dceb','var(--mute)':'#5a6684','var(--ink)':'#0b1f4b','var(--pos)':'#1f63c4','var(--neg)':'#b85500','var(--panel)':'#ffffff'};
+function svgPng(svg){const fixed=svg.replace(/var\(--[a-z]+\)/g,m=>PAL[m]||'#000');return new Promise((ok,no)=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=img.width*3;c.height=img.height*3;const x=c.getContext('2d');x.scale(3,3);x.drawImage(img,0,0);ok(c.toDataURL('image/jpeg',0.92))};img.onerror=no;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(fixed.replace(/font-size=/g,'font-family="Helvetica, Arial, sans-serif" font-size='))})}
+async function makePdf(){
+  if(!window.jspdf){await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js')}
+  const {jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'a4'}),M=48,PW=doc.internal.pageSize.getWidth();let y=M;
+  const ink=[11,31,75],acc=[224,17,95];
+  const head=(t)=>{if(y>720){doc.addPage();y=M}else if(y>M+30)y+=14;doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(...ink);doc.text(t,M,y);y+=8};
+  const para=(t)=>{doc.setFont('helvetica','normal');doc.setFontSize(10.5);doc.setTextColor(40,40,40);const L=doc.splitTextToSize(t,PW-2*M);if(y+L.length*14>800){doc.addPage();y=M}doc.text(L,M,y+12);y+=L.length*14+6};
+  const table=(h,b)=>{doc.autoTable({head:[h],body:b,startY:y+6,margin:{left:M,right:M},styles:{font:'helvetica',fontSize:9.5,cellPadding:4,textColor:[30,30,30]},headStyles:{fillColor:ink,textColor:255},theme:'grid'});y=doc.lastAutoTable.finalY+22};
+  const nm=i=>R.names[i],today=new Date(),ds=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
+  doc.setFont('helvetica','bold');doc.setFontSize(20);doc.setTextColor(...ink);doc.text('Sentiment features: my results',M,y+6);y+=24;
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(90,102,132);doc.text('Completed '+ds+'. All seven parts checked correct.',M,y);y+=22;
+  head('Labelled tweets');table(['Tweet','Text','Label'],tweets.map((o,i)=>[nm(i),o.text,o.y+(o.y?' (positive)':' (negative)')]));
+  head('1  Vocabulary');para(`Vocabulary V (${parseList(A.vocab).length} words): `+parseList(A.vocab).join(', '));para(`Total words in all tweets: ${A.nW}.   Different words |V|: ${A.nV}.`);
+  head('2  Frequency table');table(['Word w','freqs(w, 1) positive','freqs(w, 0) negative'],[...R.V.map(w=>[w,A.fp[w],A.fn[w]]),['Total',A.tP,A.tN]]);
+  head('3  Feature vectors');table(['Tweet','Positive score','Negative score','Feature vector','Label'],tweets.map((o,i)=>[nm(i),A.x1[i],A.x2[i],`[1, ${A.x1[i]}, ${A.x2[i]}]`,o.y]));
+  head('4  Preprocessing');table(['Tweet','Original text','After preprocessing'],tweets.map((o,i)=>[nm(i),o.text,A.pp[i]]));para(`Tokens left in all tweets: ${A.nTok}.   Vocabulary size after preprocessing: ${A.nCV}.`);
+  head('5  Frequency table after preprocessing');table(['Word w','freqs(w, 1) positive','freqs(w, 0) negative'],[...R.CV.map(w=>[w,A.cp[w],A.cn[w]]),['Total',A.cP,A.cN]]);
+  head('6  Feature vectors after preprocessing');table(['Tweet','Positive score','Negative score','Feature vector','Label'],tweets.map((o,i)=>[nm(i),A.c1[i],A.c2[i],`[1, ${A.c1[i]}, ${A.c2[i]}]`,o.y]));
+  doc.addPage();y=M;head('7  Raw words against preprocessed words');
+  table(['Tweet','Feature vector, raw words','Feature vector, after preprocessing','Label'],tweets.map((o,i)=>[nm(i),`[1, ${A.x1[i]}, ${A.x2[i]}]`,`[1, ${A.c1[i]}, ${A.c2[i]}]`,o.y]));
+  const w=(PW-2*M-16)/2,h=w*330/440;
+  const [p1,p2]=await Promise.all([svgPng(lastSvg.feat),svgPng(lastSvg.cfeat)]);
+  doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...ink);doc.text('Before preprocessing',M,y);doc.text('After preprocessing',M+w+16,y);y+=6;
+  doc.addImage(p1,'JPEG',M,y,w,h);doc.addImage(p2,'JPEG',M+w+16,y,w,h);y+=h+14;
+  para('Circles are positive tweets (label 1). Squares are negative tweets (label 0). Both charts use the same scale. Across: positive score. Up: negative score.');
+  para(`Vocabulary size: ${A.nV} words before preprocessing, ${A.nCV} after.`);
+  return doc.output('arraybuffer');
+}
+
+function render(){
+  $('tabs').innerHTML=TABS.map(([k,l])=>{const open=k===tab||unlocked(k);return `<button data-tab="${k}" class="${k===tab?'on':''}" aria-pressed="${k===tab}" ${open?'':'disabled title="Finish the tab before this one to open it"'}>${open?'':'<svg aria-hidden="true" width="11" height="13" viewBox="0 0 11 13" style="margin-right:6px;vertical-align:-1px"><rect x="1" y="5.5" width="9" height="7" rx="1.5" fill="currentColor"/><path d="M3 5.5V4a2.5 2.5 0 0 1 5 0v1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'}${l}${k!=='cmp'&&solved(k)?'<span class="tk">✓</span>':''}</button>`}).join('');
+  $('task').innerHTML=tab==='vocab'?vocabTask():tab==='pp'?ppTask():tab==='cmp'?cmpTask():FQ[tab]?freqTask(tab):featTask(tab);
+  window.claude?.hot?.snapshot?.(()=>({tweets,tab,A,shown}));
+}
+function refresh(){analyseAll();chk={};tries={};names();render()}
+
+/* ---------- events ---------- */
+$('tws').addEventListener('input',e=>{const i=e.target.dataset.i;if(i==null)return;tweets[+i].text=e.target.value;analyseAll();chk={};tries={};render()});
+$('tws').addEventListener('click',e=>{const lb=e.target.closest('[data-lab]'),dl=e.target.closest('[data-del]');
+  if(lb){const i=+lb.dataset.lab;tweets[i].y=tweets[i].y?0:1;refresh()}
+  if(dl){const i=+dl.dataset.del;tweets.splice(i,1);['x1','x2','c1','c2','pp'].forEach(k=>A[k].splice(i,1));hint.splice(i,1);work.splice(i,1);analyseAll();rows();refresh()}});
+$('bAdd').onclick=()=>{tweets.push({text:'',y:1});analyseAll();rows();refresh();$('tx'+(tweets.length-1)).focus()};
+function reset(list){tweets=list;tab='vocab';A=blank();chk={};tries={};shown={vocab:false};hint=[];work=[];analyseAll();rows();render()}
+$('bRand').onclick=()=>{reset(randomSet())};
+$('bClear').onclick=()=>{tab='vocab';A=blank();chk={};tries={};hint=[];work=[];shown={vocab:false};render()};
+$('task').addEventListener('input',e=>{const el=e.target,d=el.dataset;
+  if(d.a)A[d.a]=el.value;else if(d.f)A[d.f][d.w]=el.value;else if(d.x){A[d.x][+d.i]=el.value;const i=+d.i,pa=d.x[0]==='x'?['x1','x2']:['c1','c2'];$('vec'+pa[0]+i).textContent=`[1, ${A[pa[0]][i]||'?'}, ${A[pa[1]][i]||'?'}]`}else if(d.p!=null)A.pp[+d.p]=el.value;else return;
+  el.classList.remove('ok','bad');const m=el.nextElementSibling;if(m&&m.classList.contains('mk'))m.remove();
+  window.claude?.hot?.snapshot?.(()=>({tweets,tab,A,shown}))});
+function setVocab(list){A.vocab=list.join(' ');chk.vocab=false;render();const el=$('vIn');if(el)el.focus();window.claude?.hot?.snapshot?.(()=>({tweets,tab,A,shown}))}
+function commitV(extra){const el=$('vIn');if(!el)return;const add=parseList(el.value+(extra||''));if(!add.length){el.value='';return}setVocab(parseList(A.vocab).concat(add))}
+$('task').addEventListener('keydown',e=>{if(e.target.id!=='vIn')return;const el=e.target;
+  if(e.key===','||e.key==='Enter'){e.preventDefault();commitV()}
+  else if(e.key==='Backspace'&&el.value===''){const L=parseList(A.vocab);if(L.length){e.preventDefault();L.pop();setVocab(L)}}});
+$('task').addEventListener('input',e=>{if(e.target.id==='vIn'&&/[,\n]/.test(e.target.value))commitV()});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b&&!b.disabled){const el=$('vIn');if(el&&el.value.trim())A.vocab=parseList(A.vocab).concat(parseList(el.value)).join(' ');tab=b.dataset.tab;render()}});
+$('task').addEventListener('click',e=>{const t=e.target;let b;
+  if(t.closest('#bPdf')){const btn=$('bPdf'),msg=$('pdfMsg');btn.disabled=true;msg.textContent='Making the PDF…';
+    makePdf().then(buf=>dl.save({filename:'sentiment-features-results.pdf',data:buf})).then(()=>{msg.textContent='Saved.'},err=>{const c=err&&err.code;msg.textContent=c==='declined'?'Download cancelled.':c==='rate_limited'?'Please wait a moment and try again.':'The PDF could not be saved here.'}).finally(()=>{btn.disabled=false});return}
+  if(b=t.closest('[data-next]')){tab=b.dataset.next;render();scrollTo({top:0});return}
+  if(b=t.closest('[data-vdel]')){const L=parseList(A.vocab);L.splice(+b.dataset.vdel,1);setVocab(L);return}
+  if(t.id==='vBox'){$('vIn').focus();return}
+  if(b=t.closest('[data-check]')){if(b.dataset.check==='vocab'){const el=$('vIn');if(el&&el.value.trim()){A.vocab=parseList(A.vocab).concat(parseList(el.value)).join(' ')}}const k=b.dataset.check;chk[k]=true;bump(k);render()}});
+
+function start(d){if(d&&Array.isArray(d.tweets)&&d.tweets.length>=2)tweets=d.tweets.map(o=>({text:String(o.text??''),y:o.y?1:0}));
+  if(d&&d.A&&typeof d.A==='object')A=Object.assign(blank(),d.A);if(d&&TABS.some(x=>x[0]===d.tab))tab=d.tab;if(d&&d.shown)shown=d.shown;
+  analyseAll();rows();render()}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
